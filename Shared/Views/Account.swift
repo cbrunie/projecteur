@@ -260,6 +260,7 @@ struct SettingsView: View {
                     Button("Se déconnecter de \(current.userName)", role: .destructive) { Task { await session.remove(current) } }
                 }
             }
+            .rowBackground()
             Section {
                 if session.seerr != nil {
                     LabeledContent("Serveur", value: session.seerrServer)
@@ -286,6 +287,7 @@ struct SettingsView: View {
             } footer: {
                 Text("Avec votre compte Jellyfin : vos demandes sont à votre nom.")
             }
+            .rowBackground()
         }
         .navigationTitle("Réglages")
         .sheet(isPresented: $adding) { LoginView() }

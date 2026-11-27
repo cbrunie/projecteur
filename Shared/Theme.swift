@@ -8,3 +8,15 @@ extension Palette {
                                     base300: Color(hex: 0x1B1548), brand: Color(hex: 0xE3C7AE),
                                     brandContent: Color(hex: 0x0B0E27))
 }
+
+extension View {
+    /// Une ligne de liste ou de réglages sur l'indigo de l'app, pas sur le gris d'iOS.
+    /// L'Apple TV garde son fond de focus.
+    func rowBackground() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        listRowBackground(Color.base200)
+        #endif
+    }
+}

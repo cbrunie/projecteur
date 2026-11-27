@@ -31,6 +31,7 @@ struct DownloadsView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .rowBackground()
                 .swipeActions { Button("Supprimer", role: .destructive) { downloads.delete(entry.id) } }
                 .contextMenu {
                     if entry.error != nil {

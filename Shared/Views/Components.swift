@@ -63,7 +63,7 @@ struct Artwork: View {
 
     /// L'image remplit le cadre proposé sans l'agrandir (un `scaledToFill` seul impose sa taille).
     var body: some View {
-        Rectangle().fill(.quaternary).overlay {
+        Rectangle().fill(Color.base300).overlay {
             AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
                 phase.image?.resizable().scaledToFill()
             }
