@@ -247,7 +247,7 @@
 			mainGroup = A1000000000000000000F004;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				A1000000000000000000F410 /* XCLocalSwiftPackageReference "../coulisses" */,
+				A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisses" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1000000000000000000F005 /* Products */;
@@ -620,20 +620,26 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		A1000000000000000000F410 /* XCLocalSwiftPackageReference "../coulisses" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../coulisses;
+/* Begin XCRemoteSwiftPackageReference section */
+		A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisses" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/cbrunie/coulisses";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.0;
+			};
 		};
-/* End XCLocalSwiftPackageReference section */
+/* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		A1000000000000000000F411 /* Coulisses */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisses" */;
 			productName = Coulisses;
 		};
 		A1000000000000000000F412 /* Coulisses */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisses" */;
 			productName = Coulisses;
 		};
 /* End XCSwiftPackageProductDependency section */

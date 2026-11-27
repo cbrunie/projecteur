@@ -1,0 +1,15 @@
+{
+  "originHash" : "a3d3ec8aa8e7bd2015f853dd7c843f2c3e7440d0288e50db434dcf12482a572d",
+  "pins" : [
+    {
+      "identity" : "coulisses",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/cbrunie/coulisses",
+      "state" : {
+        "revision" : "12c0d08b802e09e30b3b0c85da30b00bd546a397",
+        "version" : "1.0.0"
+      }
+    }
+  ],
+  "version" : 3
+}
