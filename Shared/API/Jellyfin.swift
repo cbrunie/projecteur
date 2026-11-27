@@ -173,12 +173,14 @@ struct Jellyfin {
     ]
 
     /// Sans `MediaSourceId`, Jellyfin ignore les index de pistes demandés.
-    func playbackInfo(_ item: Item, audio: Int?, subtitle: Int?) async throws -> PlaybackInfo {
+    /// `maxBitrate` : la qualité choisie dans le lecteur (en bit/s) ; nil laisse le serveur copier ce qu'il peut.
+    func playbackInfo(_ item: Item, audio: Int?, subtitle: Int?, maxBitrate: Int? = nil) async throws -> PlaybackInfo {
         var body: [String: Any] = ["DeviceProfile": Self.deviceProfile, "UserId": userId, "AutoOpenLiveStream": true,
                                    "MediaSourceId": item.mediaSources?.first?.id ?? item.id,
                                    "EnableDirectPlay": false, "EnableDirectStream": true, "EnableTranscoding": true]
         if let audio { body["AudioStreamIndex"] = audio }
         if let subtitle { body["SubtitleStreamIndex"] = subtitle }
+        if let maxBitrate { body["MaxStreamingBitrate"] = maxBitrate }
         return try await post("Items/\(item.id)/PlaybackInfo", ["userId": userId], body: body)
     }
 

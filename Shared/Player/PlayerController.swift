@@ -1,20 +1,32 @@
 import AVKit
+import SwiftUI
 
 extension Notification.Name {
     /// Une lecture s'arrête : les rayons « Reprendre » et les fiches se rechargent.
     static let playbackEnded = Notification.Name("playbackEnded")
 }
 
-/// Le lecteur natif d'Apple (`AVPlayerViewController`) sur le HLS de Jellyfin : sous-titres
-/// texte en pistes WebVTT dans le menu système, PiP, AirPlay, infos sur Apple TV. Il rend
-/// compte de la lecture au serveur, propose de passer l'intro et enchaîne l'épisode suivant.
-final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDelegate {
+#if os(tvOS)
+/// Sur Apple TV, le lecteur natif : il est fait pour la télécommande.
+typealias PlayerBase = AVPlayerViewController
+#else
+/// Sur iPhone, iPad et Mac, nos propres commandes (`PlayerControls`) sur une couche vidéo.
+typealias PlayerBase = UIViewController
+#endif
+
+/// Le lecteur, sur le HLS de Jellyfin : il rend compte de la lecture au serveur, propose de
+/// passer l'intro et enchaîne l'épisode suivant. Sous-titres texte en pistes WebVTT, PiP, AirPlay.
+final class PlayerController: PlayerBase {
     private let jellyfin: Jellyfin
     private var item: Item
     private var audio: Int?
     /// Le choix de la fiche : nil = défaut du serveur, -1 = aucun.
     private var subtitle: Int?
+    /// Le débit maximal choisi (bit/s) ; nil = la meilleure qualité, copiée si possible.
+    private var quality: Int?
     private var session: (source: MediaSource, playSession: String?)?
+    /// Les sous-titres texte du flux, dans l'ordre de ses pistes.
+    private var texts: [MediaStream] = []
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var intro: ClosedRange<Double>?
@@ -22,16 +34,21 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
     private var loading: Task<Void, Never>?
     private var inPictureInPicture = false
     #if !os(tvOS)
-    private let skipButton = UIButton(configuration: .glass())
-    /// iOS n'a pas de menus personnalisés dans le lecteur : un bouton par-dessus, qui
-    /// apparaît au toucher comme les contrôles natifs.
-    private let audioButton = UIButton(configuration: .glass())
-    private var hideAudio: Task<Void, Never>?
+    private(set) var player: AVPlayer?
+    private let playerView = PlayerLayerView()
+    private var pictureInPicture: AVPictureInPictureController?
+    let model = PlayerModel()
+    /// Fermé depuis la mini-barre : le PiP s'arrête sans rouvrir le lecteur.
+    private var closingFromMiniPlayer = false
     #endif
 
     static func play(_ item: Item, with jellyfin: Jellyfin, fromStart: Bool = false, audio: Int? = nil, subtitle: Int? = nil) {
         // Un double appui, ou un lien reçu pendant la lecture, n'ouvre pas un second lecteur.
         guard let top = UIApplication.topViewController, !(top is PlayerController) else { return }
+        #if !os(tvOS)
+        // Une vidéo en PiP laisse la place à la nouvelle.
+        NowPlaying.shared.controller?.closeFromMiniPlayer()
+        #endif
         let controller = PlayerController(jellyfin: jellyfin, item: item, audio: audio, subtitle: subtitle)
         top.present(controller, animated: true)
         controller.start(item, at: fromStart ? 0 : item.resumeSeconds)
@@ -47,49 +64,41 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
         let player = AVPlayer()
         player.appliesMediaSelectionCriteriaAutomatically = false
         self.player = player
+        #if os(tvOS)
         delegate = self
-        #if !os(tvOS)
-        allowsPictureInPicturePlayback = true
-        canStartPictureInPictureAutomaticallyFromInline = true
         #endif
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     #if !os(tvOS)
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        skipButton.configuration?.title = "Passer l'intro"
-        skipButton.isHidden = true
-        skipButton.addAction(UIAction { [weak self] _ in self?.skipIntro() }, for: .primaryActionTriggered)
-        skipButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(skipButton)
-        audioButton.configuration?.image = UIImage(systemName: "waveform")
-        audioButton.showsMenuAsPrimaryAction = true
-        audioButton.alpha = 0
-        audioButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(audioButton)
-        NSLayoutConstraint.activate([
-            skipButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
-            skipButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -90),
-            audioButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            audioButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 64),
-        ])
-        let tap = UITapGestureRecognizer(target: self, action: #selector(showAudioButton))
-        tap.cancelsTouchesInView = false
-        tap.delegate = self
-        view.addGestureRecognizer(tap)
-    }
+        view.backgroundColor = .black
+        playerView.playerLayer.player = player
+        playerView.frame = view.bounds
+        playerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(playerView)
 
-    @objc private func showAudioButton() {
-        guard audioButton.menu != nil else { return }
-        UIView.animate(withDuration: 0.2) { self.audioButton.alpha = 1 }
-        hideAudio?.cancel()
-        hideAudio = Task {
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled else { return }
-            UIView.animate(withDuration: 0.3) { self.audioButton.alpha = 0 }
+        if AVPictureInPictureController.isPictureInPictureSupported() {
+            let pip = AVPictureInPictureController(playerLayer: playerView.playerLayer)
+            pip?.canStartPictureInPictureAutomaticallyFromInline = true
+            pip?.delegate = self
+            pictureInPicture = pip
         }
+
+        model.controller = self
+        model.canPictureInPicture = pictureInPicture != nil
+        let controls = UIHostingController(rootView: PlayerControls(model: model))
+        controls.view.backgroundColor = .clear
+        addChild(controls)
+        controls.view.frame = view.bounds
+        controls.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(controls.view)
+        controls.didMove(toParent: self)
     }
     #endif
 
@@ -103,8 +112,12 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
     private func load(_ next: Item, at seconds: Double) async {
         await stop()
         item = next
+        #if !os(tvOS)
+        model.show(next)
+        NowPlaying.shared.show(next, poster: jellyfin.poster(next), controller: self)
+        #endif
         do {
-            let source: MediaSource, playSession: String?, texts: [MediaStream], playerItem: AVPlayerItem
+            let source: MediaSource, playSession: String?, playerItem: AVPlayerItem
             if let (saved, file) = download(item.id) {
                 // Hors ligne : le fichier enregistré, avec les pistes connues au téléchargement.
                 source = saved.mediaSources?.first ?? MediaSource(id: saved.id, mediaStreams: saved.mediaStreams, transcodingUrl: nil,
@@ -113,14 +126,16 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
                 texts = saved.textSubtitles
                 playerItem = AVPlayerItem(asset: AVURLAsset(url: file))
             } else {
-                let info = try await jellyfin.playbackInfo(item, audio: audio, subtitle: subtitle)
+                let info = try await jellyfin.playbackInfo(item, audio: audio, subtitle: subtitle, maxBitrate: quality)
                 guard let first = info.mediaSources.first, let path = first.transcodingUrl else {
                     throw Jellyfin.Failure.status(415)
                 }
                 source = first
                 playSession = info.playSessionId
                 texts = (source.mediaStreams ?? []).filter { $0.type == "Subtitle" && $0.isTextSubtitleStream == true }
-                guard let url = Self.streamURL(path, texts: texts, jellyfin: jellyfin) else { throw URLError(.badURL) }
+                guard let url = Self.streamURL(path, texts: texts, jellyfin: jellyfin, keepsBitrate: quality != nil) else {
+                    throw URLError(.badURL)
+                }
                 playerItem = AVPlayerItem(asset: SubtitleFix.asset(url))
             }
             playerItem.externalMetadata = metadata()
@@ -129,13 +144,14 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
             while playerItem.status == .unknown { try await Task.sleep(for: .milliseconds(100)) }
             if let error = playerItem.error { throw error }
             if seconds > 0 { await player?.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
-            await selectSubtitle(subtitle ?? source.defaultSubtitleStreamIndex ?? -1, texts: texts, in: playerItem)
+            let shownSubtitle = subtitle ?? source.defaultSubtitleStreamIndex ?? -1
+            await selectSubtitle(shownSubtitle, in: playerItem)
             guard !Task.isCancelled else { return }
             player?.play()
             session = (source, playSession)
             await report("", at: seconds)
             observe()
-            audioMenu(playSession == nil ? nil : source)
+            menus(playSession == nil ? nil : source, subtitle: shownSubtitle)
             intro = await jellyfin.intro(item.id)
             await addArtwork(to: playerItem)
         } catch {
@@ -144,8 +160,8 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
 
     /// L'URL HLS du serveur, avec le jeton (AVPlayer n'envoie pas d'en-têtes) et la demande de
     /// sous-titres en pistes HLS : Jellyfin les met alors *toutes* dans le manifeste, le menu
-    /// natif les propose, et on choisit la bonne ensuite.
-    static func streamURL(_ path: String, texts: [MediaStream], jellyfin: Jellyfin) -> URL? {
+    /// les propose, et on choisit la bonne ensuite.
+    static func streamURL(_ path: String, texts: [MediaStream], jellyfin: Jellyfin, keepsBitrate: Bool = false) -> URL? {
         guard var components = URLComponents(string: jellyfin.server.absoluteString + path) else { return nil }
         var query = components.queryItems ?? []
         if !query.contains(where: { ["api_key", "apikey"].contains($0.name.lowercased()) }) {
@@ -153,8 +169,8 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
         }
         // Avec `VideoBitrate`, Jellyfin refuse de copier une vidéo dont il ne connaît pas le
         // débit (MKV sans balise BPS, fréquent) et la réencode. Notre plafond (120 Mb/s) ne
-        // limite rien : sans lui, le serveur remuxe ce qu'il peut.
-        query.removeAll { $0.name == "VideoBitrate" }
+        // limite rien : sans lui, le serveur remuxe ce qu'il peut. Une qualité choisie, elle, le garde.
+        if !keepsBitrate { query.removeAll { $0.name == "VideoBitrate" } }
         // Sans sous-titres choisis, le serveur répond `SubtitleMethod=Encode` sans index : on
         // force le HLS. Seul un sous-titre image demandé (incrusté) garde `Encode`.
         let index = query.first { $0.name == "SubtitleStreamIndex" }?.value
@@ -178,7 +194,7 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
     }
 
     /// Les pistes du manifeste suivent l'ordre des sous-titres texte de Jellyfin.
-    private func selectSubtitle(_ index: Int, texts: [MediaStream], in playerItem: AVPlayerItem) async {
+    private func selectSubtitle(_ index: Int, in playerItem: AVPlayerItem) async {
         guard let group = try? await playerItem.asset.loadMediaSelectionGroup(for: .legible) else { return }
         let position = texts.firstIndex { $0.index == index }
         playerItem.select(position.flatMap { group.options.indices.contains($0) ? group.options[$0] : nil }, in: group)
@@ -215,7 +231,8 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
 
     private func observe() {
         guard let player else { return }
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 1), queue: .main) { [weak self] time in
+        // Une demi-seconde : le compteur et la barre de nos commandes avancent sans à-coups.
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
         }
         endObserver = NotificationCenter.default.addObserver(
@@ -232,7 +249,10 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
             contextualActions = inIntro ? [UIAction(title: "Passer l'intro") { [weak self] _ in self?.skipIntro() }] : []
         }
         #else
-        skipButton.isHidden = !inIntro
+        let duration = player?.currentItem?.duration.seconds ?? 0
+        model.update(elapsed: seconds, duration: duration.isFinite && duration > 0 ? duration : item.runtime,
+                     status: player?.timeControlStatus ?? .paused, inIntro: inIntro)
+        NowPlaying.shared.isPlaying = player?.timeControlStatus != .paused
         #endif
         if Date().timeIntervalSince(lastReport) > 10 {
             lastReport = Date()
@@ -240,42 +260,80 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
         }
     }
 
-    private func skipIntro() {
+    func skipIntro() {
         guard let end = intro?.upperBound else { return }
         player?.seek(to: CMTime(seconds: end, preferredTimescale: 600))
     }
 
     /// Fin d'un épisode : le suivant démarre dans le même lecteur.
     private func finished() {
-        guard item.type == "Episode", let series = item.seriesId else { return dismiss(animated: true) }
+        guard item.type == "Episode", let series = item.seriesId else { return end() }
         let current = item.id
         Task {
             let next = try? await jellyfin.episodes(series, startItem: current, limit: 2).dropFirst().first
-            guard let next else { return dismiss(animated: true) }
+            guard let next else { return end() }
             audio = nil
             subtitle = nil
             start(next, at: 0)
         }
     }
 
-    /// Le HLS de Jellyfin ne porte qu'une piste audio : changer de langue relance le flux au même
-    /// point. Hors ligne (`nil`), seule la piste téléchargée existe.
-    private func audioMenu(_ source: MediaSource?) {
+    /// Le dernier épisode ou le film fini : on referme, PiP compris.
+    private func end() {
+        #if !os(tvOS)
+        if inPictureInPicture { return closeFromMiniPlayer() }
+        #endif
+        dismiss(animated: true)
+    }
+
+    /// Les menus de pistes. Le HLS de Jellyfin ne porte qu'une piste audio : changer de langue
+    /// relance le flux au même point. Hors ligne (`nil`), seules les pistes téléchargées existent.
+    private func menus(_ source: MediaSource?, subtitle shown: Int) {
         let tracks = (source?.mediaStreams ?? []).filter { $0.type == "Audio" }
         let current = audio ?? source?.defaultAudioStreamIndex
+        #if os(tvOS)
         let menu = tracks.count < 2 ? nil : UIMenu(title: "Langue audio", image: UIImage(systemName: "waveform"), children: tracks.map { track in
             UIAction(title: track.displayTitle ?? "Piste \(track.index)", state: track.index == current ? .on : .off) { [weak self] _ in
-                guard let self, track.index != current else { return }
-                audio = track.index
-                start(item, at: player?.currentTime().seconds ?? 0)
+                self?.chooseAudio(track.index)
             }
         })
-        #if os(tvOS)
         transportBarCustomMenuItems = menu.map { [$0] } ?? []
         #else
-        audioButton.menu = menu
-        if menu == nil { audioButton.alpha = 0 }
+        model.streams(audio: tracks, audioIndex: current,
+                      subtitles: source == nil ? texts : (source?.mediaStreams ?? []).filter { $0.type == "Subtitle" },
+                      subtitleIndex: shown, online: source != nil, quality: quality)
         #endif
+    }
+
+    func chooseAudio(_ index: Int) {
+        guard index != (audio ?? session?.source.defaultAudioStreamIndex) else { return }
+        audio = index
+        start(item, at: player?.currentTime().seconds ?? 0)
+    }
+
+    /// Un sous-titre texte change sur place ; un sous-titre image est incrusté par le serveur, et
+    /// en sortir ou y entrer relance le flux.
+    func chooseSubtitle(_ index: Int) {
+        let streams = session?.source.mediaStreams ?? []
+        func burned(_ index: Int?) -> Bool {
+            streams.first { $0.index == index }.map { $0.type == "Subtitle" && $0.isTextSubtitleStream != true } ?? false
+        }
+        let wasBurned = burned(subtitle ?? session?.source.defaultSubtitleStreamIndex)
+        subtitle = index
+        if wasBurned || burned(index) {
+            start(item, at: player?.currentTime().seconds ?? 0)
+        } else if let playerItem = player?.currentItem {
+            Task { await selectSubtitle(index, in: playerItem) }
+        }
+        #if !os(tvOS)
+        model.subtitleIndex = index
+        #endif
+    }
+
+    func chooseQuality(_ bitrate: Int?) {
+        guard bitrate != quality else { return }
+        quality = bitrate
+        start(item, at: player?.currentTime().seconds ?? 0)
     }
 
     // MARK: Fin
@@ -309,25 +367,25 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
     private func close() {
         loading?.cancel()
         player?.pause()
+        #if !os(tvOS)
+        NowPlaying.shared.clear(self)
+        #endif
         Task {
             await stop()
             player?.replaceCurrentItem(with: nil)
         }
     }
 
-    private func fail(_ error: Error) {
-        let alert = UIAlertController(title: "Lecture impossible", message: error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in self?.dismiss(animated: true) })
-        present(alert, animated: true)
-    }
-
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed, !inPictureInPicture { close() }
     }
+}
 
-    // MARK: Picture in Picture
+#if os(tvOS)
+// MARK: Picture in Picture (Apple TV)
 
+extension PlayerController: AVPlayerViewControllerDelegate {
     func playerViewControllerWillStartPictureInPicture(_ playerViewController: AVPlayerViewController) {
         inPictureInPicture = true
     }
@@ -343,11 +401,91 @@ final class PlayerController: AVPlayerViewController, AVPlayerViewControllerDele
         top.present(self, animated: true) { completionHandler(true) }
     }
 }
+#else
+// MARK: Commandes (iPhone, iPad, Mac)
 
-#if !os(tvOS)
-extension PlayerController: UIGestureRecognizerDelegate {
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+extension PlayerController {
+    func togglePlay() {
+        guard let player else { return }
+        player.timeControlStatus == .paused ? player.play() : player.pause()
+        model.isPlaying = player.timeControlStatus != .paused
+        NowPlaying.shared.isPlaying = model.isPlaying
+    }
+
+    func skip(_ seconds: Double) {
+        guard let player else { return }
+        seek(to: player.currentTime().seconds + seconds)
+    }
+
+    func seek(to seconds: Double) {
+        let target = max(0, min(seconds, model.duration > 0 ? model.duration - 1 : seconds))
+        model.elapsed = target
+        player?.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func setRate(_ rate: Float) {
+        guard let player else { return }
+        player.defaultRate = rate
+        if player.timeControlStatus != .paused { player.rate = rate }
+        model.rate = rate
+    }
+
+    func toggleMute() {
+        guard let player else { return }
+        player.isMuted.toggle()
+        model.isMuted = player.isMuted
+    }
+
+    func togglePictureInPicture() {
+        guard let pictureInPicture else { return }
+        pictureInPicture.isPictureInPictureActive ? pictureInPicture.stopPictureInPicture() : pictureInPicture.startPictureInPicture()
+    }
+
+    func closePlayer() { dismiss(animated: true) }
+
+    /// La mini-barre : le lecteur revient en plein écran, le PiP s'arrête.
+    func restoreFromMiniPlayer() { pictureInPicture?.stopPictureInPicture() }
+
+    /// La mini-barre : on arrête tout, sans rouvrir le lecteur.
+    func closeFromMiniPlayer() {
+        guard inPictureInPicture else { return }
+        closingFromMiniPlayer = true
+        pictureInPicture?.stopPictureInPicture()
+    }
+}
+
+// MARK: Picture in Picture (iPhone, iPad, Mac)
+
+extension PlayerController: AVPictureInPictureControllerDelegate {
+    /// Le PiP part : le lecteur plein écran s'efface, on retrouve l'app et la mini-barre.
+    func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        inPictureInPicture = true
+        NowPlaying.shared.minimized = true
+        if presentingViewController != nil { dismiss(animated: true) }
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+        inPictureInPicture = false
+        NowPlaying.shared.minimized = false
+        if presentingViewController == nil || closingFromMiniPlayer { close() }
+        closingFromMiniPlayer = false
+    }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController,
+                                    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        guard !closingFromMiniPlayer, presentingViewController == nil, let top = UIApplication.topViewController else {
+            return completionHandler(true)
+        }
+        // Le lecteur revient : il ne faut pas le fermer à l'arrêt du PiP.
+        inPictureInPicture = false
+        top.present(self, animated: true) { completionHandler(true) }
+    }
+}
+
+/// Une vue dont la couche est celle du lecteur : la vidéo suit la taille de l'écran, et le PiP s'y accroche.
+final class PlayerLayerView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 }
 #endif
 

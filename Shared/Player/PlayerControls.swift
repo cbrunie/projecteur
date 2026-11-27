@@ -1,0 +1,352 @@
+#if !os(tvOS)
+import AVKit
+import SwiftUI
+
+/// Ce que montrent nos commandes, tenu à jour par `PlayerController`.
+@Observable
+final class PlayerModel {
+    @ObservationIgnored weak var controller: PlayerController?
+    var title = ""
+    var subtitle: String?
+    var elapsed: Double = 0
+    var duration: Double = 0
+    var isPlaying = false
+    var isBuffering = true
+    var isMuted = false
+    var rate: Float = 1
+    var showsSkipIntro = false
+    var canPictureInPicture = false
+    var controlsVisible = true
+    /// Pendant qu'on glisse sur la barre : la position visée, pas encore envoyée au lecteur.
+    var scrubbing: Double?
+    var audioTracks: [MediaStream] = []
+    var audioIndex: Int?
+    var subtitleTracks: [MediaStream] = []
+    var subtitleIndex = -1
+    /// En ligne seulement : hors ligne, le fichier téléchargé n'a qu'une qualité et une piste.
+    var online = false
+    var quality: Int?
+    @ObservationIgnored private var hiding: Task<Void, Never>?
+
+    /// Les qualités proposées : le débit maximal demandé à Jellyfin, nil = l'original.
+    static let qualities: [(label: String, bitrate: Int?)] = [
+        ("Originale", nil), ("1080p · 20 Mb/s", 20_000_000), ("1080p · 10 Mb/s", 10_000_000),
+        ("720p · 4 Mb/s", 4_000_000), ("480p · 1,5 Mb/s", 1_500_000),
+    ]
+    static let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    func show(_ item: Item) {
+        let episode = item.type == "Episode"
+        title = item.title
+        subtitle = episode ? [item.seriesName, item.episodeLabel].compactMap(\.self).joined(separator: " · ") : nil
+        elapsed = item.resumeSeconds
+        duration = item.runtime
+        isBuffering = true
+    }
+
+    func update(elapsed: Double, duration: Double, status: AVPlayer.TimeControlStatus, inIntro: Bool) {
+        if scrubbing == nil { self.elapsed = elapsed }
+        self.duration = duration
+        isPlaying = status != .paused
+        isBuffering = status == .waitingToPlayAtSpecifiedRate
+        showsSkipIntro = inIntro
+    }
+
+    func streams(audio: [MediaStream], audioIndex: Int?, subtitles: [MediaStream], subtitleIndex: Int, online: Bool, quality: Int?) {
+        audioTracks = audio
+        self.audioIndex = audioIndex
+        subtitleTracks = subtitles
+        self.subtitleIndex = subtitleIndex
+        self.online = online
+        self.quality = quality
+        scheduleHide()
+    }
+
+    /// Les commandes se retirent après 4 s de lecture sans toucher l'écran.
+    func scheduleHide() {
+        hiding?.cancel()
+        hiding = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, isPlaying, scrubbing == nil else { return }
+            withAnimation(.easeOut(duration: 0.3)) { controlsVisible = false }
+        }
+    }
+
+    func toggleControls() {
+        withAnimation(.easeOut(duration: 0.2)) { controlsVisible.toggle() }
+        if controlsVisible { scheduleHide() }
+    }
+
+    /// L'heure de fin, à la vitesse choisie.
+    var endTime: Date { .now + max(0, duration - elapsed) / Double(max(rate, 0.1)) }
+}
+
+/// Les commandes du lecteur : en haut fermer, PiP, AirPlay et le son ; au centre −10 s, lecture,
+/// +30 s ; en bas le titre, les pistes et la qualité, la barre et l'heure de fin.
+struct PlayerControls: View {
+    @Bindable var model: PlayerModel
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(model.controlsVisible ? 0.4 : 0.001)
+                .ignoresSafeArea()
+                .onTapGesture { model.toggleControls() }
+
+            if model.controlsVisible {
+                controls.transition(.opacity)
+            }
+
+            if model.isBuffering, !model.controlsVisible {
+                ProgressView().controlSize(.large).tint(.white)
+            }
+
+            if model.showsSkipIntro {
+                Button("Passer l'intro", systemImage: "forward.end.fill") { model.controller?.skipIntro() }
+                    .buttonStyle(.glass)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.bottom, model.controlsVisible ? 150 : 40)
+                    .padding(.trailing, 24)
+            }
+        }
+        .foregroundStyle(.white)
+        .tint(.white)
+    }
+
+    private var controls: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                circle("xmark", "Fermer") { model.controller?.closePlayer() }
+                HStack(spacing: 4) {
+                    if model.canPictureInPicture {
+                        Button { model.controller?.togglePictureInPicture() } label: {
+                            Image(systemName: "pip.enter").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Image dans l'image")
+                    }
+                    RoutePicker().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
+                }
+                .font(.title3)
+                .padding(.horizontal, 6)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                Spacer()
+                circle(model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", model.isMuted ? "Remettre le son" : "Couper le son") {
+                    model.controller?.toggleMute()
+                }
+            }
+
+            Spacer()
+
+            HStack(spacing: 36) {
+                circle("gobackward.10", "Reculer de 10 secondes", size: 60) { model.controller?.skip(-10); model.scheduleHide() }
+                Button { model.controller?.togglePlay(); model.scheduleHide() } label: {
+                    Group {
+                        if model.isBuffering {
+                            ProgressView().controlSize(.large).tint(.white)
+                        } else {
+                            Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 34))
+                        }
+                    }
+                    .frame(width: 84, height: 84)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(model.isPlaying ? "Pause" : "Lecture")
+                circle("goforward.30", "Avancer de 30 secondes", size: 60) { model.controller?.skip(30); model.scheduleHide() }
+            }
+
+            Spacer()
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .bottom, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let subtitle = model.subtitle {
+                            Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        }
+                        Text(model.title).font(.title3.weight(.semibold)).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    menus
+                }
+                scrubber
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
+    }
+
+    private var menus: some View {
+        HStack(spacing: 4) {
+            Menu {
+                Picker("Vitesse", selection: Binding(get: { model.rate }, set: { model.controller?.setRate($0) })) {
+                    ForEach(PlayerModel.rates, id: \.self) { Text($0.formatted() + " ×").tag($0) }
+                }
+            } label: {
+                Image(systemName: "gauge.with.dots.needle.67percent").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Vitesse")
+
+            if model.audioTracks.count > 1 {
+                Menu {
+                    Picker("Piste audio", selection: Binding(get: { model.audioIndex ?? -1 }, set: { model.controller?.chooseAudio($0) })) {
+                        ForEach(model.audioTracks, id: \.index) { Text($0.displayTitle ?? "Piste \($0.index)").tag($0.index) }
+                    }
+                } label: {
+                    Image(systemName: "waveform").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Piste audio")
+            }
+
+            if !model.subtitleTracks.isEmpty {
+                Menu {
+                    Picker("Sous-titres", selection: Binding(get: { model.subtitleIndex }, set: { model.controller?.chooseSubtitle($0) })) {
+                        Text("Désactivés").tag(-1)
+                        ForEach(model.subtitleTracks, id: \.index) { Text($0.displayTitle ?? "Piste \($0.index)").tag($0.index) }
+                    }
+                } label: {
+                    Image(systemName: "captions.bubble").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Sous-titres")
+            }
+
+            if model.online {
+                Menu {
+                    Picker("Qualité", selection: Binding(get: { model.quality ?? 0 }, set: { model.controller?.chooseQuality($0 == 0 ? nil : $0) })) {
+                        ForEach(PlayerModel.qualities, id: \.label) { Text($0.label).tag($0.bitrate ?? 0) }
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Qualité")
+            }
+        }
+        .font(.title3)
+        .padding(.horizontal, 6)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .onTapGesture { model.scheduleHide() }
+    }
+
+    private var scrubber: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            HStack(spacing: 12) {
+                Text(time(model.scrubbing ?? model.elapsed)).monospacedDigit()
+                Slider(value: Binding(get: { model.scrubbing ?? model.elapsed },
+                                      set: { model.scrubbing = $0 }),
+                       in: 0 ... max(model.duration, 1)) { editing in
+                    if !editing, let target = model.scrubbing {
+                        model.controller?.seek(to: target)
+                        model.scrubbing = nil
+                        model.scheduleHide()
+                    }
+                }
+                Text(time(model.duration)).monospacedDigit()
+            }
+            .font(.footnote.weight(.medium))
+            Text("Se termine à \(model.endTime.formatted(date: .omitted, time: .shortened))")
+                .font(.caption).foregroundStyle(.white.opacity(0.7))
+        }
+    }
+
+    private func circle(_ symbol: String, _ label: String, size: CGFloat = 44, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(size > 44 ? .title : .title3)
+                .frame(width: size, height: size)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// « 23:11 » ou « 1:02:45 ».
+    private func time(_ seconds: Double) -> String {
+        let total = Int(max(0, seconds.isFinite ? seconds : 0))
+        let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%02d:%02d", minutes, rest)
+    }
+}
+
+/// Le bouton AirPlay du système.
+struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.prioritizesVideoDevices = true
+        picker.tintColor = .white
+        picker.activeTintColor = UIColor(Color.brand)
+        return picker
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+
+/// La vidéo en cours hors du lecteur plein écran (en PiP) : la mini-barre de la navigation la montre.
+@Observable
+final class NowPlaying {
+    static let shared = NowPlaying()
+    var title: String?
+    var subtitle: String?
+    var poster: URL?
+    var isPlaying = false
+    /// Vrai pendant le PiP : le lecteur plein écran est fermé, la vidéo continue.
+    var minimized = false
+    @ObservationIgnored weak var controller: PlayerController?
+
+    var showsMiniPlayer: Bool { minimized && title != nil }
+
+    func show(_ item: Item, poster: URL?, controller: PlayerController) {
+        title = item.type == "Episode" ? item.seriesName ?? item.title : item.title
+        subtitle = item.type == "Episode" ? [item.episodeLabel, item.name].compactMap(\.self).joined(separator: " · ") : nil
+        self.poster = poster
+        self.controller = controller
+    }
+
+    func clear(_ controller: PlayerController) {
+        guard self.controller === controller else { return }
+        title = nil
+        minimized = false
+        isPlaying = false
+        self.controller = nil
+    }
+}
+
+/// La mini-barre ne se montre que pendant une vidéo : `isEnabled` demande iOS 26.1.
+struct MiniPlayerAccessory: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: NowPlaying.shared.showsMiniPlayer) { VideoMiniPlayer() }
+        } else {
+            content
+        }
+    }
+}
+
+/// Dans la barre d'onglets pendant le PiP, comme le mini-lecteur de Platine : un toucher rouvre
+/// le lecteur, la croix arrête tout.
+struct VideoMiniPlayer: View {
+    private var now = NowPlaying.shared
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Artwork(url: now.poster)
+                .frame(width: 30, height: 44)
+                .clipShape(.rect(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(now.title ?? "").font(.subheadline.weight(.medium)).lineLimit(1)
+                if let subtitle = now.subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+            Button { now.controller?.togglePlay() } label: {
+                Image(systemName: now.isPlaying ? "pause.fill" : "play.fill").frame(width: 36, height: 36)
+            }
+            .accessibilityLabel(now.isPlaying ? "Pause" : "Lecture")
+            Button { now.controller?.closeFromMiniPlayer() } label: {
+                Image(systemName: "xmark").frame(width: 36, height: 36)
+            }
+            .accessibilityLabel("Arrêter")
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
+        .contentShape(.rect)
+        .onTapGesture { now.controller?.restoreFromMiniPlayer() }
+    }
+}
+#endif

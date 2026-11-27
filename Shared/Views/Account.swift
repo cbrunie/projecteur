@@ -28,6 +28,10 @@ struct RootView: View {
                     Tab(value: "search", role: .search) { Browser { SearchView() } }
                 }
                 .tabViewStyle(.sidebarAdaptable)
+                #if !os(tvOS)
+                // Une vidéo en PiP : la mini-barre dans la navigation, comme le mini-lecteur de Platine.
+                .modifier(MiniPlayerAccessory())
+                #endif
                 .id(session.current?.id)
                 .environment(\.jellyfin, jellyfin)
                 .environment(\.seerr, session.seerr)
