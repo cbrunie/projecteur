@@ -303,19 +303,21 @@ struct SettingsView: View {
 /// la pellicule enroulée en sillons, et un lent tour sur elle-même.
 struct FilmReel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var turning = false
+    /// Un tour en 24 s. Le temps fait tourner la bobine, sans animation qui emporterait aussi sa place.
+    private static let secondsPerTurn = 24.0
 
     var body: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
-            reel(side)
-                .rotationEffect(.degrees(turning ? 360 : 0))
-                .animation(reduceMotion ? nil : .linear(duration: 24).repeatForever(autoreverses: false), value: turning)
-                .frame(width: side, height: side)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TimelineView(.animation(paused: reduceMotion)) { context in
+                let turned = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.secondsPerTurn)
+                reel(side)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : turned / Self.secondsPerTurn * 360))
+            }
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .onAppear { turning = !reduceMotion }
     }
 
     private func reel(_ side: CGFloat) -> some View {
