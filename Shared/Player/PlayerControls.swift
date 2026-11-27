@@ -88,8 +88,13 @@ struct PlayerControls: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(model.controlsVisible ? 0.4 : 0.001)
+            // Comme le lecteur natif : l'image reste visible, seuls le haut et le bas s'assombrissent.
+            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .black.opacity(0.1), location: 0.3),
+                                   .init(color: .black.opacity(0.1), location: 0.6), .init(color: .black.opacity(0.7), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .opacity(model.controlsVisible ? 1 : 0)
                 .ignoresSafeArea()
+                .contentShape(.rect)
                 .onTapGesture { model.toggleControls() }
 
             if model.controlsVisible {
@@ -116,18 +121,24 @@ struct PlayerControls: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 circle("xmark", "Fermer") { model.controller?.closePlayer() }
-                HStack(spacing: 4) {
-                    if model.canPictureInPicture {
+                // Un seul bouton est rond ; plusieurs se partagent une pastille.
+                if model.canPictureInPicture {
+                    HStack(spacing: 0) {
                         Button { model.controller?.togglePictureInPicture() } label: {
                             Image(systemName: "pip.enter").frame(width: 44, height: 44)
                         }
+                        .buttonStyle(.plain)
                         .accessibilityLabel("Image dans l'image")
+                        RoutePicker().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
                     }
-                    RoutePicker().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
+                    .font(.title3)
+                    .padding(.horizontal, 4)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                } else {
+                    RoutePicker().frame(width: 44, height: 44)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("AirPlay")
                 }
-                .font(.title3)
-                .padding(.horizontal, 6)
-                .glassEffect(.regular.interactive(), in: .capsule)
                 Spacer()
                 circle(model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", model.isMuted ? "Remettre le son" : "Couper le son") {
                     model.controller?.toggleMute()
@@ -136,22 +147,22 @@ struct PlayerControls: View {
 
             Spacer()
 
-            HStack(spacing: 36) {
-                circle("gobackward.10", "Reculer de 10 secondes", size: 60) { model.controller?.skip(-10); model.scheduleHide() }
+            HStack(spacing: 40) {
+                circle("gobackward.10", "Reculer de 10 secondes", size: 56) { model.controller?.skip(-10); model.scheduleHide() }
                 Button { model.controller?.togglePlay(); model.scheduleHide() } label: {
                     Group {
                         if model.isBuffering {
                             ProgressView().controlSize(.large).tint(.white)
                         } else {
-                            Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 34))
+                            Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 32))
                         }
                     }
-                    .frame(width: 84, height: 84)
+                    .frame(width: 76, height: 76)
                     .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(model.isPlaying ? "Pause" : "Lecture")
-                circle("goforward.30", "Avancer de 30 secondes", size: 60) { model.controller?.skip(30); model.scheduleHide() }
+                circle("goforward.30", "Avancer de 30 secondes", size: 56) { model.controller?.skip(30); model.scheduleHide() }
             }
 
             Spacer()
@@ -162,7 +173,7 @@ struct PlayerControls: View {
                         if let subtitle = model.subtitle {
                             Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                         }
-                        Text(model.title).font(.title3.weight(.semibold)).lineLimit(1)
+                        Text(model.title).font(.headline).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     menus
@@ -174,8 +185,13 @@ struct PlayerControls: View {
         .padding(.vertical, 16)
     }
 
+    /// Vitesse, plus la langue, les sous-titres et la qualité quand il y a le choix.
+    private var menuCount: Int {
+        1 + (model.audioTracks.count > 1 ? 1 : 0) + (model.subtitleTracks.isEmpty ? 0 : 1) + (model.online ? 1 : 0)
+    }
+
     private var menus: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             Menu {
                 Picker("Vitesse", selection: Binding(get: { model.rate }, set: { model.controller?.setRate($0) })) {
                     ForEach(PlayerModel.rates, id: \.self) { Text($0.formatted() + " ×").tag($0) }
@@ -220,36 +236,31 @@ struct PlayerControls: View {
             }
         }
         .font(.title3)
-        .padding(.horizontal, 6)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.horizontal, menuCount > 1 ? 4 : 0)
+        // Un seul bouton est rond ; plusieurs se partagent une pastille.
+        .glassEffect(.regular.interactive(), in: menuCount > 1 ? AnyShape(.capsule) : AnyShape(.circle))
         .onTapGesture { model.scheduleHide() }
     }
 
+    /// La barre du lecteur natif : sans curseur, elle s'épaissit sous le doigt. Le temps restant à droite.
     private var scrubber: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            HStack(spacing: 12) {
-                Text(time(model.scrubbing ?? model.elapsed)).monospacedDigit()
-                Slider(value: Binding(get: { model.scrubbing ?? model.elapsed },
-                                      set: { model.scrubbing = $0 }),
-                       in: 0 ... max(model.duration, 1)) { editing in
-                    if !editing, let target = model.scrubbing {
-                        model.controller?.seek(to: target)
-                        model.scrubbing = nil
-                        model.scheduleHide()
-                    }
-                }
-                Text(time(model.duration)).monospacedDigit()
+        VStack(alignment: .trailing, spacing: 6) {
+            Scrubber(model: model)
+            HStack {
+                Text(time(model.scrubbing ?? model.elapsed))
+                Spacer()
+                Text("-" + time(max(0, model.duration - (model.scrubbing ?? model.elapsed))))
             }
-            .font(.footnote.weight(.medium))
+            .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.white.opacity(0.8))
             Text("Se termine à \(model.endTime.formatted(date: .omitted, time: .shortened))")
-                .font(.caption).foregroundStyle(.white.opacity(0.7))
+                .font(.caption).foregroundStyle(.white.opacity(0.6))
         }
     }
 
     private func circle(_ symbol: String, _ label: String, size: CGFloat = 44, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(size > 44 ? .title : .title3)
+                .font(size > 44 ? .title2 : .body.weight(.semibold))
                 .frame(width: size, height: size)
                 .glassEffect(.regular.interactive(), in: .circle)
         }
@@ -262,6 +273,45 @@ struct PlayerControls: View {
         let total = Int(max(0, seconds.isFinite ? seconds : 0))
         let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
         return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%02d:%02d", minutes, rest)
+    }
+}
+
+/// La barre de progression : on la touche ou on la glisse n'importe où, elle grossit pendant le geste.
+struct Scrubber: View {
+    @Bindable var model: PlayerModel
+    @State private var dragging = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let position = model.scrubbing ?? model.elapsed
+            let progress = model.duration > 0 ? min(max(position / model.duration, 0), 1) : 0
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.3))
+                Capsule().fill(.white).frame(width: geometry.size.width * progress)
+            }
+            .frame(height: dragging ? 12 : 6)
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    dragging = true
+                    model.scrubbing = min(max(drag.location.x / geometry.size.width, 0), 1) * model.duration
+                }
+                .onEnded { _ in
+                    dragging = false
+                    if let target = model.scrubbing { model.controller?.seek(to: target) }
+                    model.scrubbing = nil
+                    model.scheduleHide()
+                })
+        }
+        .frame(height: 24)
+        .animation(.snappy(duration: 0.2), value: dragging)
+        .accessibilityElement()
+        .accessibilityLabel("Position")
+        .accessibilityValue(Duration.seconds(model.elapsed).formatted(.time(pattern: .hourMinuteSecond)))
+        .accessibilityAdjustableAction { direction in
+            model.controller?.skip(direction == .increment ? 30 : -10)
+        }
     }
 }
 

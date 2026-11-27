@@ -78,6 +78,8 @@ final class PlayerController: PlayerBase {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        // Le verre des commandes en sombre, comme le lecteur natif, quel que soit le réglage du système.
+        overrideUserInterfaceStyle = .dark
         playerView.playerLayer.player = player
         playerView.frame = view.bounds
         playerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
