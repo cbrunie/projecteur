@@ -314,6 +314,8 @@ struct FilmReel: View {
                 reel(side)
                     .rotationEffect(.degrees(reduceMotion ? 0 : turned / Self.secondsPerTurn * 360))
             }
+            // Le verre reste fixe, comme sur le disque de Platine : en tournant, il fausserait le pivot.
+            .glassEffect(.clear, in: .circle)
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -364,6 +366,6 @@ struct FilmReel: View {
                 .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
                 .frame(width: side * 0.03)
         }
-        .glassEffect(.clear, in: .circle)
+        .frame(width: side, height: side)
     }
 }
