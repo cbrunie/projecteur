@@ -35,10 +35,18 @@ struct Seerr {
 
     func logout() async { _ = try? await data("POST", "auth/logout", body: [String: String]()) }
 
-    /// `trending`, `movies`, `tv`, `movies/upcoming`, `tv/upcoming`.
-    func discover(_ path: String) async throws -> [SeerrMedia] {
-        try await (get("discover/" + path) as Page).results.filter(\.isMedia)
+    /// Une page de `discover/<path>` (`trending`, `movies`, `tv/upcoming`, `movies/genre/28`…) avec ses
+    /// filtres (`sortBy`, `voteCountGte`…), et le nombre de pages.
+    func discover(_ path: String, _ query: [String: String] = [:], page: Int = 1) async throws -> (media: [SeerrMedia], pages: Int) {
+        let found: Page = try await get("discover/" + path, query.merging(["page": String(page)]) { first, _ in first })
+        return (found.results.filter(\.isMedia), found.totalPages ?? 1)
     }
+
+    /// Les genres de films (`movie`) ou de séries (`tv`), avec des images de fond.
+    func genres(_ kind: String) async throws -> [SeerrGenre] { try await get("discover/genreslider/\(kind)") }
+
+    func network(_ id: Int) async throws -> SeerrCompany { try await get("network/\(id)") }
+    func studio(_ id: Int) async throws -> SeerrCompany { try await get("studio/\(id)") }
 
     func search(_ query: String) async throws -> [SeerrMedia] {
         try await (get("search", ["query": query]) as Page).results.filter(\.isMedia)
@@ -57,7 +65,28 @@ struct Seerr {
         _ = try await data("POST", "request", body: body)
     }
 
-    private struct Page: Decodable { let results: [SeerrMedia] }
+    private struct Page: Decodable {
+        let results: [SeerrMedia]
+        let totalPages: Int?
+    }
+}
+
+struct SeerrGenre: Decodable, Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let backdrops: [String]?
+
+    var backdrop: URL? { backdrops?.first.flatMap { URL(string: "https://image.tmdb.org/t/p/w780" + $0) } }
+}
+
+/// Une chaîne (Netflix…) ou un studio (Pixar…).
+struct SeerrCompany: Decodable, Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let logoPath: String?
+
+    /// Le logo passé en blanc par TMDB, lisible sur fond sombre.
+    var logo: URL? { logoPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w500_filter(duotone,ffffff,bababa)" + $0) } }
 }
 
 struct SeerrMedia: Decodable, Identifiable, Hashable {
@@ -124,5 +153,6 @@ struct SeerrMedia: Decodable, Identifiable, Hashable {
         }
     }
     var poster: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w500" + $0) } }
+    var posterLarge: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w780" + $0) } }
     var backdrop: URL? { backdropPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w1280" + $0) } }
 }

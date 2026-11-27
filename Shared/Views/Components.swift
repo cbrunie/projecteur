@@ -185,14 +185,30 @@ struct ItemActions: View {
     private func refresh() { NotificationCenter.default.post(name: .playbackEnded, object: nil) }
 }
 
-/// Un rayon horizontal titré.
+/// Un rayon horizontal titré ; avec `more`, le titre et son chevron ouvrent le rayon en entier.
 struct Shelf<Content: View>: View {
     let title: String
+    var subtitle: String? = nil
+    var more: SeerrList? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.display(20, relativeTo: .title3)).padding(.horizontal, Metrics.margin)
+            VStack(alignment: .leading, spacing: 2) {
+                if let more {
+                    NavigationLink(value: more) {
+                        HStack(spacing: 6) {
+                            Text(title).font(.display(20, relativeTo: .title3))
+                            Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text(title).font(.display(20, relativeTo: .title3))
+                }
+                if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            .padding(.horizontal, Metrics.margin)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Metrics.spacing) { content }
                     .padding(.horizontal, Metrics.margin)
