@@ -177,7 +177,7 @@ struct PlayerControls: View {
 
             Spacer()
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .bottom, spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
                         if let subtitle = model.subtitle {
@@ -193,8 +193,8 @@ struct PlayerControls: View {
         }
         // Collées aux bords de la zone sûre, comme le natif : nos marges en plus les resserraient au centre.
         .padding(.horizontal, 4)
-        .padding(.top, 4)
-        .padding(.bottom, -8)
+        .padding(.top, 14)
+        .padding(.bottom, -14)
     }
 
     /// Vitesse, plus la langue, les sous-titres et la qualité quand il y a le choix.
@@ -256,16 +256,17 @@ struct PlayerControls: View {
 
     /// La barre du lecteur natif : sans curseur, elle s'épaissit sous le doigt. Le temps restant à droite.
     private var scrubber: some View {
-        VStack(alignment: .trailing, spacing: 6) {
+        VStack(spacing: 2) {
             Scrubber(model: model)
+            // Une seule ligne serrée sous la barre : l'écoulé à gauche, l'heure de fin et le restant à droite.
             HStack {
                 Text(time(model.scrubbing ?? model.elapsed))
                 Spacer()
+                Text("Se termine à \(model.endTime.formatted(date: .omitted, time: .shortened))")
+                    .foregroundStyle(.white.opacity(0.6))
                 Text("-" + time(max(0, model.duration - (model.scrubbing ?? model.elapsed))))
             }
-            .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.white.opacity(0.8))
-            Text("Se termine à \(model.endTime.formatted(date: .omitted, time: .shortened))")
-                .font(.caption).foregroundStyle(.white.opacity(0.6))
+            .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.white.opacity(0.85))
         }
     }
 
@@ -316,7 +317,7 @@ struct Scrubber: View {
                     model.scheduleHide()
                 })
         }
-        .frame(height: 24)
+        .frame(height: 16)
         .animation(.snappy(duration: 0.2), value: dragging)
         .accessibilityElement()
         .accessibilityLabel("Position")
