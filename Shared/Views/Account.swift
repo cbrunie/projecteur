@@ -7,26 +7,23 @@ struct RootView: View {
     /// `-debugTab discover` : l'onglet de départ, pour les captures.
     @State private var tab = UserDefaults.standard.string(forKey: "debugTab") ?? "home"
     @State private var homePath = NavigationPath()
+    @State private var libraryPath = NavigationPath()
 
     var body: some View {
         Group {
             if let jellyfin = session.jellyfin {
                 TabView(selection: $tab) {
                     Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
-                    #if os(tvOS)
-                    Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
-                    Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
-                    #else
-                    // Cinq onglets au plus sur iPhone, sinon iOS en cache derrière « Autre ».
-                    Tab("Bibliothèque", systemImage: "square.stack", value: "library") { Browser { LibraryTabs() } }
-                    #endif
                     if session.seerr != nil {
                         Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser { DiscoverView() } }
                     }
-                    #if !os(tvOS)
-                    Tab("Téléchargements", systemImage: "arrow.down.circle", value: "downloads") { NavigationStack { DownloadsView().pageBackground() } }
-                    #else
+                    #if os(tvOS)
+                    Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
+                    Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
                     Tab("Réglages", systemImage: "gearshape", value: "settings") { NavigationStack { SettingsView().pageBackground() } }
+                    #else
+                    // Les téléchargements sont dans la bibliothèque : cinq onglets au plus sur iPhone.
+                    Tab("Bibliothèque", systemImage: "square.stack", value: "library") { Browser(path: $libraryPath) { LibraryTabs() } }
                     #endif
                     Tab(value: "search", role: .search) { Browser { SearchView() } }
                 }
@@ -35,6 +32,14 @@ struct RootView: View {
                 .environment(\.jellyfin, jellyfin)
                 .environment(\.seerr, session.seerr)
                 .onOpenURL { open($0, with: jellyfin) }
+                #if !os(tvOS)
+                // Hors ligne, ou le serveur hors d'atteinte : droit aux téléchargements.
+                .task(id: session.current?.id) {
+                    guard await !jellyfin.isReachable() else { return }
+                    tab = "library"
+                    libraryPath = NavigationPath([DownloadsRoute()])
+                }
+                #endif
                 #if DEBUG
                 // `-openURL projecteur://…` : un lien au lancement, sans la confirmation du simulateur.
                 .task { if let link = UserDefaults.standard.string(forKey: "openURL").flatMap(URL.init(string:)) { open(link, with: jellyfin) } }

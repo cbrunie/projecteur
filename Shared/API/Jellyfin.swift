@@ -33,6 +33,12 @@ struct Jellyfin {
 
     // MARK: Requêtes
 
+    /// Le serveur répond-il, en quelques secondes ? Sinon l'app s'ouvre sur les téléchargements.
+    func isReachable() async -> Bool {
+        let request = URLRequest(url: server.appending(path: "System/Ping"), timeoutInterval: 4)
+        return ((try? await URLSession.shared.data(for: request))?.1 as? HTTPURLResponse)?.statusCode == 200
+    }
+
     func data(_ method: String = "GET", _ path: String, _ query: [String: String?] = [:], body: Any? = nil) async throws -> Data {
         var components = URLComponents(url: server.appending(path: path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }

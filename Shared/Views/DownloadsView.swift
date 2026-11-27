@@ -1,7 +1,10 @@
 #if !os(tvOS)
 import SwiftUI
 
-/// L'onglet Téléchargements : ce qui se lit sans réseau.
+/// Les téléchargements, ouverts depuis la bibliothèque (ou d'office, hors ligne).
+struct DownloadsRoute: Hashable {}
+
+/// Ce qui se lit sans réseau.
 struct DownloadsView: View {
     @State private var downloads = Downloads.shared
     @Environment(\.jellyfin) private var jellyfin

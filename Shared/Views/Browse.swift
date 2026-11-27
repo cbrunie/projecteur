@@ -63,6 +63,14 @@ struct LibraryTabs: View {
                 .padding(.horizontal, Metrics.margin)
                 .padding(.bottom, 8)
             }
+            #if !os(tvOS)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink(value: DownloadsRoute()) { Label("Téléchargements", systemImage: "arrow.down.circle") }
+                }
+            }
+            .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground() }
+            #endif
     }
 }
 

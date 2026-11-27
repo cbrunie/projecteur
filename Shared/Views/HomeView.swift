@@ -72,6 +72,8 @@ struct HomeView: View {
 struct Hero: View {
     let items: [Item]
     @State private var page: String?
+    /// L'encoche ou la Dynamic Island à gauche, en paysage : les images passent dessous, pas le texte.
+    @State private var leading: CGFloat = 0
 
     var body: some View {
         #if os(tvOS)
@@ -79,14 +81,19 @@ struct Hero: View {
         #else
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
-                ForEach(items) { HeroPage(item: $0).containerRelativeFrame(.horizontal) }
+                ForEach(items) { HeroPage(item: $0, inset: leading).containerRelativeFrame(.horizontal) }
             }
             .scrollTargetLayout()
         }
+        // Une page = tout l'écran : calées sur la zone sûre, les pages débordaient de l'encoche
+        // en paysage et laissaient voir la suivante.
+        .contentMargins(.horizontal, 0, for: .scrollContent)
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
         .scrollPosition(id: $page)
         .containerRelativeFrame(.vertical) { height, _ in min(height * 0.72, 720) }
+        .ignoresSafeArea(edges: .horizontal)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { leading = $0 }
         .task(id: page) {
             // Défilement automatique, comme l'app TV.
             try? await Task.sleep(for: .seconds(8))
@@ -99,6 +106,7 @@ struct Hero: View {
 
 struct HeroPage: View {
     let item: Item
+    var inset: CGFloat = 0
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
 
@@ -124,6 +132,7 @@ struct HeroPage: View {
                     }
                 }
                 .padding(Metrics.margin)
+                .padding(.leading, inset)
                 .padding(.bottom, Metrics.spacing)
             }
             .clipped()
