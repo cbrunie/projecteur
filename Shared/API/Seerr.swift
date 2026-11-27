@@ -100,6 +100,8 @@ struct SeerrMedia: Decodable, Identifiable, Hashable {
     let releaseDate: String?
     let firstAirDate: String?
     let voteAverage: Double?
+    /// Dans les listes de découverte : les genres, à nommer avec `genres(_:)`.
+    let genreIds: [Int]?
     let mediaInfo: Info?
     /// Dans le détail d'une série seulement.
     let seasons: [Season]?

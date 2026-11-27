@@ -47,7 +47,7 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.spacing * 2.5) {
-                if !trending.isEmpty { SeerrHero(items: Array(trending.prefix(10))) }
+                if !trending.isEmpty { SeerrHero(items: Array(trending.prefix(10)), genres: genreNames) }
                 row(Row(list: Self.trendingList, subtitle: "Films et séries du moment"), media: Array(trending.dropFirst(10)))
                 if !networks.isEmpty {
                     Shelf(title: "Parcourir par chaîne", subtitle: "Les séries de chaque plateforme") {
@@ -70,6 +70,17 @@ struct DiscoverView: View {
             .padding(.bottom, Metrics.margin)
         }
         .fullBleed(!trending.isEmpty)
+        #if !os(tvOS)
+        // Le titre de la page posé sur l'affiche, comme un grand titre de navigation.
+        .overlay(alignment: .topLeading) {
+            if !trending.isEmpty {
+                Text("Découvrir").font(.display(34, relativeTo: .largeTitle))
+                    .shadow(color: .black.opacity(0.5), radius: 8)
+                    .padding(.horizontal, Metrics.margin)
+                    .allowsHitTesting(false)
+            }
+        }
+        #endif
         .navigationTitle("Découvrir")
         #if !os(tvOS)
         .toolbarVisibility(trending.isEmpty ? .automatic : .hidden, for: .navigationBar)
@@ -77,6 +88,11 @@ struct DiscoverView: View {
         .navigationDestination(for: SeerrList.self) { SeerrGridView(list: $0).pageBackground() }
         .task { await load() }
         .refreshable { await load() }
+    }
+
+    /// Les noms de genres, films et séries confondus (TMDB leur donne des identifiants distincts).
+    private var genreNames: [Int: String] {
+        Dictionary((movieGenres + tvGenres).map { ($0.id, $0.name) }) { first, _ in first }
     }
 
     @ViewBuilder
@@ -138,21 +154,26 @@ struct DiscoverView: View {
     }
 }
 
-/// Le carrousel en tête de Découvrir : l'affiche en grand, et des points pour savoir où l'on est.
+/// L'en-tête de Découvrir : l'affiche en grand, puis au centre le genre et la note, le résumé,
+/// « En savoir plus » et l'action de Seerr, et des points dont celui en cours se remplit.
 struct SeerrHero: View {
     let items: [SeerrMedia]
+    let genres: [Int: String]
     @State private var page: Int?
+    /// Où en est le défilement automatique de la page en cours, de 0 à 1.
+    @State private var progress: Double = 0
     /// L'encoche ou la Dynamic Island à gauche, en paysage.
     @State private var leading: CGFloat = 0
+    private static let interval = 8.0
 
     var body: some View {
         #if os(tvOS)
-        SeerrHeroPage(media: items[0]).frame(height: 840)
+        SeerrHeroPage(media: items[0], genres: genres).frame(height: 840)
         #else
-        VStack(spacing: 14) {
+        VStack(spacing: 18) {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
-                    ForEach(items) { SeerrHeroPage(media: $0, inset: leading).containerRelativeFrame(.horizontal) }
+                    ForEach(items) { SeerrHeroPage(media: $0, genres: genres, inset: leading).containerRelativeFrame(.horizontal) }
                 }
                 .scrollTargetLayout()
             }
@@ -160,22 +181,29 @@ struct SeerrHero: View {
             .scrollTargetBehavior(.paging)
             .scrollIndicators(.hidden)
             .scrollPosition(id: $page)
-            .containerRelativeFrame(.vertical) { height, _ in min(height * 0.74, 760) }
+            .containerRelativeFrame(.vertical) { height, _ in min(height * 0.82, 860) }
             .ignoresSafeArea(edges: .horizontal)
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { leading = $0 }
             .task(id: page) {
-                // Défilement automatique, comme l'accueil.
-                try? await Task.sleep(for: .seconds(8))
+                // Défilement automatique : le point en cours se remplit, puis la page suivante arrive.
+                progress = 0
+                withAnimation(.linear(duration: Self.interval)) { progress = 1 }
+                try? await Task.sleep(for: .seconds(Self.interval))
+                guard !Task.isCancelled else { return }
                 let index = items.firstIndex { $0.id == page } ?? 0
                 withAnimation { page = items[(index + 1) % items.count].id }
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(items) { item in
-                    let current = item.id == (page ?? items.first?.id)
-                    Capsule()
-                        .fill(current ? Color.brand : .white.opacity(0.3))
-                        .frame(width: current ? 18 : 6, height: 6)
+                    if item.id == (page ?? items.first?.id) {
+                        Capsule().fill(.white.opacity(0.3)).frame(width: 52, height: 8)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(.white).frame(width: max(8, 52 * progress), height: 8)
+                            }
+                    } else {
+                        Circle().fill(.white.opacity(0.4)).frame(width: 8, height: 8)
+                    }
                 }
             }
             .animation(.snappy, value: page)
@@ -188,8 +216,12 @@ struct SeerrHero: View {
 
 struct SeerrHeroPage: View {
     let media: SeerrMedia
+    let genres: [Int: String]
     var inset: CGFloat = 0
     @Environment(\.openItem) private var open
+    @Environment(\.seerr) private var seerr
+    @Environment(\.jellyfin) private var jellyfin
+    @State private var requested = false
     #if !os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -204,42 +236,90 @@ struct SeerrHeroPage: View {
     }
 
     var body: some View {
-        Artwork(url: image)
-            .overlay {
-                LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: Color.base100.opacity(0.96), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
+        VStack(spacing: 14) {
+            Artwork(url: image)
+                // L'affiche se fond dans la page par le bas.
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(maxHeight: .infinity)
+                .contentShape(.rect)
+                #if !os(tvOS)
+                .onTapGesture { open(media) }
+                #endif
+
+            meta
+            if let overview = media.overview, !overview.isEmpty {
+                Text(overview).font(.subheadline).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, Metrics.margin)
             }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(media.displayTitle).font(.display(34, relativeTo: .largeTitle)).lineLimit(2)
-                    Text([media.kind == "movie" ? "Film" : "Série", media.year,
-                          media.voteAverage.flatMap { $0 > 0 ? "★ " + $0.formatted(.number.precision(.fractionLength(1))) : nil }]
-                        .compactMap(\.self).joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    if let overview = media.overview, !overview.isEmpty {
-                        Text(overview).font(.callout).lineLimit(2).frame(maxWidth: 640, alignment: .leading)
-                    }
-                    HStack {
-                        Button("En savoir plus", systemImage: "info.circle") { open(media) }
-                            .buttonStyle(.glassProminent)
-                            .foregroundStyle(Color.brandContent)
-                        if let status = media.statusLabel {
-                            Label(status, systemImage: media.status == 5 ? "checkmark.circle.fill" : "clock.fill")
-                                .font(.subheadline.weight(.medium))
-                                .padding(.horizontal, 14).padding(.vertical, 8)
-                                .glassEffect()
-                        }
-                    }
+            HStack(spacing: 12) {
+                Button { open(media) } label: {
+                    Label("En savoir plus", systemImage: "info.circle.fill")
+                        .font(.headline)
+                        .frame(minWidth: 180, minHeight: 34)
                 }
-                .padding(Metrics.margin)
-                .padding(.leading, inset)
-                .padding(.bottom, Metrics.spacing)
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                action
             }
-            .clipped()
-            .contentShape(.rect)
-            #if !os(tvOS)
-            .onTapGesture { open(media) }
-            #endif
+        }
+        .padding(.leading, inset)
+    }
+
+    /// « Film • Action • Aventure • ★ 6,2 », au centre.
+    private var meta: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(([media.kind == "movie" ? "Film" : "Série"] + (media.genreIds ?? []).prefix(2).compactMap { genres[$0] }).enumerated()),
+                    id: \.offset) { index, part in
+                if index > 0 { Text("•").foregroundStyle(.secondary) }
+                Text(part)
+            }
+            if let vote = media.voteAverage, vote > 0 {
+                Text("•").foregroundStyle(.secondary)
+                Label(vote.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+                    .labelStyle(StarLabel())
+            }
+        }
+        .font(.subheadline.weight(.medium))
+        .lineLimit(1)
+        .padding(.horizontal, Metrics.margin)
+    }
+
+    /// Le bouton rond de Seerr : demander, déjà demandé, ou regarder si c'est dans Jellyfin.
+    @ViewBuilder
+    private var action: some View {
+        let available = media.status >= 4 && media.mediaInfo?.jellyfinMediaId != nil
+        Button {
+            if available, let id = media.mediaInfo?.jellyfinMediaId {
+                Task { if let item = try? await jellyfin.item(id) { open(item) } }
+            } else if media.kind == "tv" {
+                // Une série se demande saison par saison, depuis sa fiche.
+                open(media)
+            } else {
+                Task { if (try? await seerr?.request(media)) != nil { requested = true } }
+            }
+        } label: {
+            Image(systemName: available ? "play.fill" : requested || media.status >= 2 ? "clock" : "plus")
+                .font(.headline)
+                .frame(width: 34, height: 34)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .disabled(!available && (requested || media.status >= 2))
+        .accessibilityLabel(available ? "Regarder" : requested || media.status >= 2 ? "Déjà demandé" : "Demander")
+    }
+}
+
+/// L'étoile jaune devant la note.
+private struct StarLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon.foregroundStyle(.yellow)
+            configuration.title
+        }
     }
 }
 
