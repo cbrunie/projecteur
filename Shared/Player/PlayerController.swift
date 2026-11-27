@@ -92,6 +92,9 @@ final class PlayerController: PlayerBase {
             pictureInPicture = pip
         }
 
+        // Pincer pour remplir l'écran (l'image est rognée), écarter pour revenir au format d'origine.
+        view.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+
         model.controller = self
         model.canPictureInPicture = pictureInPicture != nil
         let controls = UIHostingController(rootView: PlayerControls(model: model))
@@ -101,6 +104,11 @@ final class PlayerController: PlayerBase {
         controls.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(controls.view)
         controls.didMove(toParent: self)
+    }
+
+    @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+        guard pinch.state == .ended else { return }
+        playerView.playerLayer.videoGravity = pinch.scale > 1 ? .resizeAspectFill : .resizeAspect
     }
     #endif
 

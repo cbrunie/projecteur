@@ -1,5 +1,6 @@
 #if !os(tvOS)
 import AVKit
+import MediaPlayer
 import SwiftUI
 
 /// Ce que montrent nos commandes, tenu à jour par `PlayerController`.
@@ -140,9 +141,18 @@ struct PlayerControls: View {
                         .accessibilityLabel("AirPlay")
                 }
                 Spacer()
-                circle(model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", model.isMuted ? "Remettre le son" : "Couper le son") {
-                    model.controller?.toggleMute()
+                // Le volume de l'appareil, comme le lecteur natif ; le haut-parleur coupe et remet le son.
+                HStack(spacing: 0) {
+                    Button { model.controller?.toggleMute() } label: {
+                        Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(model.isMuted ? "Remettre le son" : "Couper le son")
+                    VolumeSlider().frame(width: 110, height: 44).padding(.trailing, 14)
                 }
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
 
             Spacer()
@@ -181,8 +191,10 @@ struct PlayerControls: View {
                 scrubber
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
+        // Collées aux bords de la zone sûre, comme le natif : nos marges en plus les resserraient au centre.
+        .padding(.horizontal, 4)
+        .padding(.top, 4)
+        .padding(.bottom, -8)
     }
 
     /// Vitesse, plus la langue, les sous-titres et la qualité quand il y a le choix.
@@ -313,6 +325,17 @@ struct Scrubber: View {
             model.controller?.skip(direction == .increment ? 30 : -10)
         }
     }
+}
+
+/// Le curseur de volume du système : le seul qui règle le son de l'appareil, et pas seulement du lecteur.
+struct VolumeSlider: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView()
+        view.tintColor = .white
+        return view
+    }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }
 
 /// Le bouton AirPlay du système.
