@@ -91,6 +91,11 @@ final class PlayerModel {
 /// +30 s ; en bas le titre, les pistes et la qualité, la barre et l'heure de fin.
 struct PlayerControls: View {
     @Bindable var model: PlayerModel
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    /// Un iPhone en portrait : peu de largeur pour les menus.
+    private var portrait: Bool { horizontalSizeClass == .compact && verticalSizeClass == .regular }
 
     var body: some View {
         ZStack {
@@ -196,9 +201,10 @@ struct PlayerControls: View {
             }
         }
         // Collées aux bords de la zone sûre, comme le natif : nos marges en plus les resserraient au centre.
-        .padding(.horizontal, 4)
+        .padding(.horizontal, portrait ? 12 : 4)
         .padding(.top, 14)
-        .padding(.bottom, -6)
+        // En paysage le bas descend dans la zone sûre ; en portrait, les coins arrondis le rogneraient.
+        .padding(.bottom, portrait ? 4 : -6)
     }
 
     /// Vitesse, plus la langue, les sous-titres et la qualité quand il y a le choix.
@@ -206,56 +212,69 @@ struct PlayerControls: View {
         1 + (model.audioTracks.count > 1 ? 1 : 0) + (model.subtitleTracks.isEmpty ? 0 : 1) + (model.online ? 1 : 0)
     }
 
+    /// En paysage, un bouton par réglage dans une pastille. En portrait, la place manque : un seul
+    /// bouton rond, avec un sous-menu par réglage.
+    @ViewBuilder
     private var menus: some View {
-        HStack(spacing: 0) {
+        if portrait {
             Menu {
-                Picker("Vitesse", selection: Binding(get: { model.rate }, set: { model.controller?.setRate($0) })) {
-                    ForEach(PlayerModel.rates, id: \.self) { Text($0.formatted() + " ×").tag($0) }
-                }
+                Menu("Vitesse", systemImage: "gauge.with.dots.needle.67percent") { speedPicker }
+                if model.audioTracks.count > 1 { Menu("Langue audio", systemImage: "waveform") { audioPicker } }
+                if !model.subtitleTracks.isEmpty { Menu("Sous-titres", systemImage: "captions.bubble") { subtitlePicker } }
+                if model.online { Menu("Qualité", systemImage: "slider.horizontal.3") { qualityPicker } }
             } label: {
-                Image(systemName: "gauge.with.dots.needle.67percent").frame(width: 44, height: 44)
+                Image(systemName: "gearshape").font(.body.weight(.semibold)).frame(width: 44, height: 44)
             }
-            .accessibilityLabel("Vitesse")
-
-            if model.audioTracks.count > 1 {
-                Menu {
-                    Picker("Piste audio", selection: Binding(get: { model.audioIndex ?? -1 }, set: { model.controller?.chooseAudio($0) })) {
-                        ForEach(model.audioTracks, id: \.index) { Text($0.displayTitle ?? "Piste \($0.index)").tag($0.index) }
-                    }
-                } label: {
-                    Image(systemName: "waveform").frame(width: 44, height: 44)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel("Réglages de lecture")
+        } else {
+            HStack(spacing: 0) {
+                Menu { speedPicker } label: { Image(systemName: "gauge.with.dots.needle.67percent").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Vitesse")
+                if model.audioTracks.count > 1 {
+                    Menu { audioPicker } label: { Image(systemName: "waveform").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Piste audio")
                 }
-                .accessibilityLabel("Piste audio")
-            }
-
-            if !model.subtitleTracks.isEmpty {
-                Menu {
-                    Picker("Sous-titres", selection: Binding(get: { model.subtitleIndex }, set: { model.controller?.chooseSubtitle($0) })) {
-                        Text("Désactivés").tag(-1)
-                        ForEach(model.subtitleTracks, id: \.index) { Text($0.displayTitle ?? "Piste \($0.index)").tag($0.index) }
-                    }
-                } label: {
-                    Image(systemName: "captions.bubble").frame(width: 44, height: 44)
+                if !model.subtitleTracks.isEmpty {
+                    Menu { subtitlePicker } label: { Image(systemName: "captions.bubble").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Sous-titres")
                 }
-                .accessibilityLabel("Sous-titres")
-            }
-
-            if model.online {
-                Menu {
-                    Picker("Qualité", selection: Binding(get: { model.quality ?? 0 }, set: { model.controller?.chooseQuality($0 == 0 ? nil : $0) })) {
-                        ForEach(PlayerModel.qualities, id: \.label) { Text($0.label).tag($0.bitrate ?? 0) }
-                    }
-                } label: {
-                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                if model.online {
+                    Menu { qualityPicker } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Qualité")
                 }
-                .accessibilityLabel("Qualité")
             }
+            .font(.title3)
+            .padding(.horizontal, menuCount > 1 ? 4 : 0)
+            // Un seul bouton est rond ; plusieurs se partagent une pastille.
+            .glassEffect(.regular.interactive(), in: menuCount > 1 ? AnyShape(.capsule) : AnyShape(.circle))
+            .onTapGesture { model.scheduleHide() }
         }
-        .font(.title3)
-        .padding(.horizontal, menuCount > 1 ? 4 : 0)
-        // Un seul bouton est rond ; plusieurs se partagent une pastille.
-        .glassEffect(.regular.interactive(), in: menuCount > 1 ? AnyShape(.capsule) : AnyShape(.circle))
-        .onTapGesture { model.scheduleHide() }
+    }
+
+    private var speedPicker: some View {
+        Picker("Vitesse", selection: Binding(get: { model.rate }, set: { model.controller?.setRate($0) })) {
+            ForEach(PlayerModel.rates, id: \.self) { Text($0.formatted() + " ×").tag($0) }
+        }
+    }
+
+    private var audioPicker: some View {
+        Picker("Piste audio", selection: Binding(get: { model.audioIndex ?? -1 }, set: { model.controller?.chooseAudio($0) })) {
+            ForEach(model.audioTracks, id: \.index) { Text($0.displayTitle ?? "Piste \($0.index)").tag($0.index) }
+        }
+    }
+
+    private var subtitlePicker: some View {
+        Picker("Sous-titres", selection: Binding(get: { model.subtitleIndex }, set: { model.controller?.chooseSubtitle($0) })) {
+            Text("Désactivés").tag(-1)
+            ForEach(model.subtitleTracks, id: \.index) { Text($0.displayTitle ?? "Piste \($0.index)").tag($0.index) }
+        }
+    }
+
+    private var qualityPicker: some View {
+        Picker("Qualité", selection: Binding(get: { model.quality ?? 0 }, set: { model.controller?.chooseQuality($0 == 0 ? nil : $0) })) {
+            ForEach(PlayerModel.qualities, id: \.label) { Text($0.label).tag($0.bitrate ?? 0) }
+        }
     }
 
     /// La barre du lecteur natif : sans curseur, elle s'épaissit sous le doigt. Le temps restant à droite.
