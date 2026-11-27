@@ -151,6 +151,8 @@ struct PlayButton: View {
             Label(label, systemImage: "play.fill").frame(minWidth: 120)
         }
         .buttonStyle(.glassProminent)
+        // Le beige du faisceau ne se lit qu'avec un texte sombre.
+        .foregroundStyle(Color.brandContent)
         .disabled(target == nil)
         .task(id: item.id) { await findNext() }
         .reloadOnPlayback { await findNext() }

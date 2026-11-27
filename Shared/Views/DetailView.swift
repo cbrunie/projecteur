@@ -140,7 +140,8 @@ struct DetailView: View {
                         ForEach(seasons) { candidate in
                             Button(candidate.title) { season = candidate.id }
                                 .buttonStyle(.glass)
-                                .tint(candidate.id == season ? .accentColor : nil)
+                                .tint(candidate.id == season ? Color.brand : nil)
+                                .foregroundStyle(candidate.id == season ? Color.brandContent : .primary)
                                 .fontWeight(candidate.id == season ? .bold : .regular)
                         }
                     }

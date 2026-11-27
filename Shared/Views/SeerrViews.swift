@@ -102,11 +102,13 @@ struct SeerrDetailView: View {
                                     Task { if let item = try? await jellyfin.item(id) { open(item) } }
                                 }
                                 .buttonStyle(.glassProminent)
+                                .foregroundStyle(Color.brandContent)
                             }
                             if shown.status < 5 {
                                 Button(requested ? "Demandé" : shown.statusLabel ?? "Demander",
                                        systemImage: requested || shown.status >= 2 ? "clock" : "plus") { request() }
                                     .buttonStyle(.glassProminent)
+                                    .foregroundStyle(Color.brandContent)
                                     .disabled(requested || (2...3).contains(shown.status) || (shown.kind == "tv" && chosen.isEmpty && details != nil
                                         && !shown.requestableSeasons.isEmpty))
                             }
