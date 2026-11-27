@@ -1,0 +1,128 @@
+import Foundation
+
+/// Jellyseerr / Overseerr. La connexion se fait avec le compte Jellyfin ; le cookie
+/// `connect.sid` reste dans `HTTPCookieStorage`, les demandes sont donc au nom de l'utilisateur.
+struct Seerr {
+    let server: URL
+
+    func data(_ method: String = "GET", _ path: String, _ query: [String: String] = [:], body: Any? = nil) async throws -> Data {
+        var components = URLComponents(url: server.appending(path: "api/v1/" + path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0, value: $1) } }
+        // Seerr refuse les caractères que URLComponents laisse passer dans une requête (« ' », « ! »…).
+        components.percentEncodedQuery = components.percentEncodedQuery?
+            .addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "%=&-._~")))
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = method
+        if let body {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw Jellyfin.Failure.status(code) }
+        return data
+    }
+
+    func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
+        try JSONDecoder().decode(T.self, from: await data("GET", path, query))
+    }
+
+    func login(username: String, password: String) async throws {
+        _ = try await data("POST", "auth/jellyfin", body: ["username": username, "password": password])
+    }
+
+    func isLoggedIn() async -> Bool { (try? await data("GET", "auth/me")) != nil }
+
+    func logout() async { _ = try? await data("POST", "auth/logout", body: [String: String]()) }
+
+    /// `trending`, `movies`, `tv`, `movies/upcoming`, `tv/upcoming`.
+    func discover(_ path: String) async throws -> [SeerrMedia] {
+        try await (get("discover/" + path) as Page).results.filter(\.isMedia)
+    }
+
+    func search(_ query: String) async throws -> [SeerrMedia] {
+        try await (get("search", ["query": query]) as Page).results.filter(\.isMedia)
+    }
+
+    func details(_ media: SeerrMedia) async throws -> SeerrMedia {
+        var details: SeerrMedia = try await get("\(media.kind)/\(media.id)")
+        details.mediaType = media.kind
+        return details
+    }
+
+    /// Une série : les saisons choisies, toutes si `seasons` est vide.
+    func request(_ media: SeerrMedia, seasons: [Int] = []) async throws {
+        var body: [String: Any] = ["mediaType": media.kind, "mediaId": media.id]
+        if media.kind == "tv" { body["seasons"] = seasons.isEmpty ? "all" : seasons }
+        _ = try await data("POST", "request", body: body)
+    }
+
+    private struct Page: Decodable { let results: [SeerrMedia] }
+}
+
+struct SeerrMedia: Decodable, Identifiable, Hashable {
+    let id: Int
+    var mediaType: String?
+    let title: String?
+    let name: String?
+    let overview: String?
+    let posterPath: String?
+    let backdropPath: String?
+    let releaseDate: String?
+    let firstAirDate: String?
+    let voteAverage: Double?
+    let mediaInfo: Info?
+    /// Dans le détail d'une série seulement.
+    let seasons: [Season]?
+
+    struct Season: Decodable, Hashable {
+        let seasonNumber: Int
+        let name: String?
+        let episodeCount: Int?
+    }
+
+    struct Info: Decodable, Hashable {
+        /// 1 inconnu, 2 en attente, 3 en cours, 4 partiellement disponible, 5 disponible.
+        let status: Int?
+        let jellyfinMediaId: String?
+        /// L'état saison par saison, pour ne pas redemander ce qui est déjà là.
+        let seasons: [SeasonStatus]?
+        /// Les demandes en cours : leurs saisons ne sont pas encore dans `seasons`.
+        let requests: [Request]?
+    }
+
+    struct Request: Decodable, Hashable {
+        /// 1 en attente, 2 approuvée, 3 refusée.
+        let status: Int
+        let seasons: [SeasonStatus]?
+    }
+
+    struct SeasonStatus: Decodable, Hashable {
+        let seasonNumber: Int
+        let status: Int
+    }
+
+    /// Les saisons qu'on peut encore demander (hors spéciaux).
+    var requestableSeasons: [Season] {
+        let requested = (mediaInfo?.requests ?? []).filter { $0.status != 3 }.flatMap { $0.seasons ?? [] }
+        let known = Set(((mediaInfo?.seasons ?? []).filter { $0.status >= 2 } + requested).map(\.seasonNumber))
+        return (seasons ?? []).filter { $0.seasonNumber > 0 && !known.contains($0.seasonNumber) }
+    }
+
+    var isMedia: Bool { mediaType == nil || mediaType == "movie" || mediaType == "tv" }
+    var kind: String { mediaType ?? (title != nil ? "movie" : "tv") }
+    var displayTitle: String { title ?? name ?? "" }
+    var year: String? { (releaseDate ?? firstAirDate).flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil } }
+    var status: Int { mediaInfo?.status ?? 1 }
+    var statusLabel: String? {
+        switch status {
+        case 2: "En attente"
+        case 3: "En cours"
+        case 4: "En partie disponible"
+        case 5: "Disponible"
+        default: nil
+        }
+    }
+    var poster: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w500" + $0) } }
+    var backdrop: URL? { backdropPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w1280" + $0) } }
+}

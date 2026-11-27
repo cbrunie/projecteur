@@ -1,0 +1,33 @@
+# Projecteur
+
+Client natif SwiftUI pour [Jellyfin](https://jellyfin.org) (10.9+, testé sur 12.4) et
+Seerr / Jellyseerr / Overseerr (testé sur Seerr 3.5). iPhone, iPad, Mac (Catalyst) et Apple TV.
+iOS/tvOS 26+, Swift 6, aucune dépendance.
+
+- `Shared/` : tout le code (API, lecteur, téléchargements, vues), compilé par les deux apps.
+- `iOS/` : Info.plist, icône et droits Mac de la target `Projecteur` (iPhone, iPad, Mac).
+- `TV/` : Info.plist, icônes, Top Shelf et droits de la target `ProjecteurTV`.
+- `TopShelf/` : l'extension `ProjecteurTopShelf` (« Reprendre » et « À suivre » sur l'accueil de l'Apple TV).
+
+## Lecture
+`AVPlayerViewController` sur le HLS fMP4 de Jellyfin. Les sous-titres texte arrivent en
+pistes WebVTT dans le menu natif, les sous-titres image (PGS) sont incrustés par le serveur.
+Jellyfin écrit un décalage de 10 s en dur dans ses WebVTT (`X-TIMESTAMP-MAP=MPEGTS:900000`,
+prévu pour du MPEG-TS) : `SubtitleFix` réécrit les manifestes pour le supprimer. Les
+téléchargements (`AVAssetDownloadURLSession`) n'en ont pas besoin : AVFoundation corrige
+lui-même à l'enregistrement.
+
+## Signature
+L'Apple TV et son extension partagent le groupe `group.fr.cbrunie.projecteur` (compte courant
+et jeton) : il doit exister sur le compte développeur. Les téléchargements en arrière-plan
+demandent une app signée par une équipe.
+
+## Compiler
+
+    xcodebuild -project Projecteur.xcodeproj -scheme Projecteur \
+      -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+Arguments de lancement en DEBUG (simulateur sans trousseau) :
+`-server http://localhost:8096 -userId <id> -userName <nom> -debugToken <jeton>`, plus
+`-openURL projecteur://item/<id>` (ou `play/<id>`), `-debugTab discover`,
+`-seerr http://localhost:5055 -debugSeerrPassword <mdp>`, `-debugDownload <id>`.

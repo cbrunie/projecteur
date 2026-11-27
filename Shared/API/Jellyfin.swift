@@ -1,0 +1,319 @@
+import Foundation
+import UIKit
+
+/// Le client Jellyfin (10.9+, routes `/UserItems`, `/Items/Latest`…). Sans état :
+/// le jeton et l'utilisateur viennent de `Session`.
+struct Jellyfin {
+    let server: URL
+    var token: String?
+    var userId: String = ""
+
+    enum Failure: LocalizedError {
+        case status(Int)
+        var errorDescription: String? {
+            switch self {
+            case .status(401): "Identifiants refusés par le serveur."
+            case .status(let code): "Le serveur a répondu \(code)."
+            }
+        }
+    }
+
+    static let deviceId: String = {
+        if let id = UserDefaults.standard.string(forKey: "deviceId") { return id }
+        let id = UUID().uuidString
+        UserDefaults.standard.set(id, forKey: "deviceId")
+        return id
+    }()
+
+    var authorization: String {
+        var header = #"MediaBrowser Client="Projecteur", Device="\#(UIDevice.current.name)", DeviceId="\#(Self.deviceId)", Version="1.0""#
+        if let token { header += #", Token="\#(token)""# }
+        return header
+    }
+
+    // MARK: Requêtes
+
+    func data(_ method: String = "GET", _ path: String, _ query: [String: String?] = [:], body: Any? = nil) async throws -> Data {
+        var components = URLComponents(url: server.appending(path: path), resolvingAgainstBaseURL: false)!
+        let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
+        if !items.isEmpty { components.queryItems = items }
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = method
+        request.setValue(authorization, forHTTPHeaderField: "Authorization")
+        if let body {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw Failure.status(code) }
+        return data
+    }
+
+    func get<T: Decodable>(_ path: String, _ query: [String: String?] = [:]) async throws -> T {
+        try Self.decoder.decode(T.self, from: await data("GET", path, query))
+    }
+
+    func list(_ path: String, _ query: [String: String?] = [:]) async throws -> [Item] {
+        try await (get(path, query) as Items).items
+    }
+
+    func post<T: Decodable>(_ path: String, _ query: [String: String?] = [:], body: Any? = nil) async throws -> T {
+        try Self.decoder.decode(T.self, from: await data("POST", path, query, body: body ?? [String: String]()))
+    }
+
+    /// Jellyfin parle en PascalCase : `RunTimeTicks` devient `runTimeTicks`.
+    /// Attention, les clés des dictionnaires (`ImageTags`) passent aussi en minuscule.
+    static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .custom { keys in
+            let key = keys.last!.stringValue
+            return AnyKey(stringValue: key.prefix(1).lowercased() + key.dropFirst())
+        }
+        return decoder
+    }()
+
+    private struct AnyKey: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    // MARK: Connexion
+
+    func authenticate(username: String, password: String) async throws -> AuthResult {
+        try await post("Users/AuthenticateByName", body: ["Username": username, "Pw": password])
+    }
+
+    func quickConnectInitiate() async throws -> QuickConnect { try await post("QuickConnect/Initiate") }
+    func quickConnectState(_ secret: String) async throws -> QuickConnect { try await get("QuickConnect/Connect", ["Secret": secret]) }
+    func quickConnectAuthenticate(_ secret: String) async throws -> AuthResult {
+        try await post("Users/AuthenticateWithQuickConnect", body: ["Secret": secret])
+    }
+
+    // MARK: Bibliothèque
+
+    static let listFields = "Overview,PrimaryImageAspectRatio,ParentId"
+    static let detailFields = "Overview,Genres,People,Taglines,MediaStreams,MediaSources,ChildCount"
+
+    func resume() async throws -> [Item] {
+        try await list("UserItems/Resume", ["userId": userId, "mediaTypes": "Video", "limit": "20", "fields": Self.listFields])
+    }
+
+    func nextUp(series: String? = nil) async throws -> [Item] {
+        try await list("Shows/NextUp", ["userId": userId, "seriesId": series, "limit": "20", "fields": Self.listFields,
+                                        // L'accueil a déjà « Reprendre » ; une série veut son épisode entamé.
+                                        "enableResumable": series == nil ? "false" : "true"])
+    }
+
+    func views() async throws -> [Item] { try await list("UserViews", ["userId": userId]) }
+
+    /// `/Items/Latest` renvoie un tableau nu, les épisodes regroupés par série.
+    func latest(in parent: String) async throws -> [Item] {
+        try await get("Items/Latest", ["userId": userId, "parentId": parent, "limit": "20", "fields": Self.listFields])
+    }
+
+    func items(_ query: [String: String?]) async throws -> [Item] {
+        var query = query
+        query["userId"] = userId
+        query["recursive"] = query["recursive"] ?? "true"
+        query["fields"] = query["fields"] ?? Self.listFields
+        return try await list("Items", query)
+    }
+
+    func item(_ id: String) async throws -> Item {
+        try await get("Items/\(id)", ["userId": userId, "fields": Self.detailFields])
+    }
+
+    func seasons(_ series: String) async throws -> [Item] {
+        try await list("Shows/\(series)/Seasons", ["userId": userId])
+    }
+
+    func episodes(_ series: String, season: String? = nil, startItem: String? = nil, limit: Int? = nil) async throws -> [Item] {
+        try await list("Shows/\(series)/Episodes", ["userId": userId, "seasonId": season, "startItemId": startItem,
+                                                   "limit": limit.map(String.init), "fields": Self.listFields + ",MediaStreams"])
+    }
+
+    func similar(_ id: String) async throws -> [Item] {
+        try await list("Items/\(id)/Similar", ["userId": userId, "limit": "16"])
+    }
+
+    func setPlayed(_ id: String, _ played: Bool) async throws {
+        _ = try await data(played ? "POST" : "DELETE", "UserPlayedItems/\(id)", ["userId": userId])
+    }
+
+    func setFavorite(_ id: String, _ favorite: Bool) async throws {
+        _ = try await data(favorite ? "POST" : "DELETE", "UserFavoriteItems/\(id)", ["userId": userId])
+    }
+
+    // MARK: Lecture
+
+    /// Le profil d'un appareil Apple : tout passe en HLS fMP4. Quand les codecs suivent, le
+    /// serveur remuxe sans réencoder (DirectStream) ; sinon il transcode.
+    // ponytail: pas de lecture directe du fichier ; le HLS est le seul moyen de livrer les
+    // sous-titres texte à AVPlayer (pistes WebVTT du manifeste) quel que soit le conteneur.
+    static let deviceProfile: [String: Any] = [
+        "Name": "Projecteur",
+        "MaxStreamingBitrate": 120_000_000,
+        "DirectPlayProfiles": [[String: Any]](),
+        "TranscodingProfiles": [[
+            "Container": "mp4", "Type": "Video", "Protocol": "hls", "Context": "Streaming",
+            "VideoCodec": "hevc,h264", "AudioCodec": "aac,ac3,eac3",
+            "MaxAudioChannels": "8", "MinSegments": 2, "BreakOnNonKeyFrames": true,
+        ]],
+        "SubtitleProfiles": ["vtt", "subrip", "srt", "ass", "ssa", "mov_text"].map { ["Format": $0, "Method": "Hls"] }
+            + ["pgssub", "dvdsub", "dvbsub"].map { ["Format": $0, "Method": "Encode"] },
+    ]
+
+    /// Sans `MediaSourceId`, Jellyfin ignore les index de pistes demandés.
+    func playbackInfo(_ item: Item, audio: Int?, subtitle: Int?) async throws -> PlaybackInfo {
+        var body: [String: Any] = ["DeviceProfile": Self.deviceProfile, "UserId": userId, "AutoOpenLiveStream": true,
+                                   "MediaSourceId": item.mediaSources?.first?.id ?? item.id,
+                                   "EnableDirectPlay": false, "EnableDirectStream": true, "EnableTranscoding": true]
+        if let audio { body["AudioStreamIndex"] = audio }
+        if let subtitle { body["SubtitleStreamIndex"] = subtitle }
+        return try await post("Items/\(item.id)/PlaybackInfo", ["userId": userId], body: body)
+    }
+
+    func report(_ event: String, _ body: [String: Any]) async {
+        _ = try? await data("POST", "Sessions/Playing" + event, body: body)
+    }
+
+    func intro(_ id: String) async -> ClosedRange<Double>? {
+        guard let segments: Segments = try? await get("MediaSegments/\(id)", ["includeSegmentTypes": "Intro"]),
+              let intro = segments.items.first, intro.endTicks > intro.startTicks
+        else { return nil }
+        return intro.startTicks.seconds...intro.endTicks.seconds
+    }
+
+    // MARK: Images
+
+    func image(_ id: String?, _ type: String = "Primary", width: Int) -> URL? {
+        guard let id else { return nil }
+        var components = URLComponents(url: server.appending(path: "Items/\(id)/Images/\(type)"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [.init(name: "maxWidth", value: "\(width)"), .init(name: "quality", value: "90")]
+        return components.url
+    }
+
+    func poster(_ item: Item) -> URL? {
+        item.type == "Episode" || item.type == "Season" && !item.has("Primary")
+            ? image(item.seriesId ?? item.id, width: 500) : image(item.id, width: 500)
+    }
+
+    func landscape(_ item: Item) -> URL? {
+        if item.type == "Episode" { return image(item.id, width: 800) }
+        if item.has("Thumb") { return image(item.id, "Thumb", width: 800) }
+        return backdrop(item, width: 800)
+    }
+
+    func backdrop(_ item: Item, width: Int = 1920) -> URL? {
+        let id = item.backdropImageTags?.isEmpty == false ? item.id : item.parentBackdropItemId ?? item.seriesId ?? item.id
+        return image(id, "Backdrop", width: width)
+    }
+
+    func logo(_ item: Item) -> URL? {
+        image(item.has("Logo") ? item.id : item.parentLogoItemId ?? item.seriesId, "Logo", width: 800)
+    }
+}
+
+// MARK: Modèles
+
+struct AuthResult: Decodable { let accessToken: String; let user: User }
+struct User: Decodable { let id: String; let name: String }
+struct QuickConnect: Decodable { let secret: String; let code: String; let authenticated: Bool }
+struct Items: Decodable { let items: [Item] }
+struct Segments: Decodable { let items: [Segment] }
+struct Segment: Decodable { let startTicks: Int64; let endTicks: Int64 }
+struct PlaybackInfo: Decodable { let mediaSources: [MediaSource]; let playSessionId: String? }
+
+struct Item: Codable, Identifiable, Hashable {
+    let id: String
+    var name: String?
+    var type: String?
+    var collectionType: String?
+    var overview: String?
+    var taglines: [String]?
+    var productionYear: Int?
+    var officialRating: String?
+    var communityRating: Double?
+    var runTimeTicks: Int64?
+    var genres: [String]?
+    var seriesId: String?
+    var seriesName: String?
+    var seasonId: String?
+    var parentIndexNumber: Int?
+    var indexNumber: Int?
+    var childCount: Int?
+    var imageTags: [String: String]?
+    var backdropImageTags: [String]?
+    var parentBackdropItemId: String?
+    var parentLogoItemId: String?
+    var userData: UserData?
+    var people: [Person]?
+    var mediaStreams: [MediaStream]?
+    var mediaSources: [MediaSource]?
+
+    var title: String { name ?? "" }
+    var isFolder: Bool { ["Series", "Season", "BoxSet", "Folder", "CollectionFolder", "Person"].contains(type ?? "") }
+    var resumeSeconds: Double { (userData?.playbackPositionTicks ?? 0).seconds }
+    var runtime: Double { (runTimeTicks ?? 0).seconds }
+    var progress: Double? {
+        guard runtime > 0, resumeSeconds > 0 else { return nil }
+        return min(resumeSeconds / runtime, 1)
+    }
+    var played: Bool { userData?.played == true }
+    var episodeLabel: String? {
+        guard type == "Episode", let index = indexNumber else { return nil }
+        return parentIndexNumber.map { "S\($0) · É\(index)" } ?? "É\(index)"
+    }
+    /// Les clés d'`ImageTags` arrivent en minuscule (voir `Jellyfin.decoder`).
+    func has(_ image: String) -> Bool { imageTags?.keys.contains { $0.lowercased() == image.lowercased() } == true }
+
+    var streams: [MediaStream] { mediaSources?.first?.mediaStreams ?? mediaStreams ?? [] }
+    var audioStreams: [MediaStream] { streams.filter { $0.type == "Audio" } }
+    var subtitleStreams: [MediaStream] { streams.filter { $0.type == "Subtitle" } }
+    var video: MediaStream? { streams.first { $0.type == "Video" } }
+}
+
+struct UserData: Codable, Hashable {
+    var playbackPositionTicks: Int64?
+    var played: Bool?
+    var isFavorite: Bool?
+    var unplayedItemCount: Int?
+}
+
+struct Person: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String?
+    let role: String?
+    let type: String?
+}
+
+struct MediaStream: Codable, Hashable {
+    let index: Int
+    let type: String
+    let displayTitle: String?
+    let language: String?
+    let codec: String?
+    let isDefault: Bool?
+    let isTextSubtitleStream: Bool?
+    let videoRangeType: String?
+    let width: Int?
+}
+
+struct MediaSource: Codable, Hashable {
+    let id: String
+    let mediaStreams: [MediaStream]?
+    let transcodingUrl: String?
+    let defaultAudioStreamIndex: Int?
+    let defaultSubtitleStreamIndex: Int?
+}
+
+extension Int64 {
+    var seconds: Double { Double(self) / 10_000_000 }
+}
+
+extension Double {
+    var ticks: Int64 { Int64(self * 10_000_000) }
+}
