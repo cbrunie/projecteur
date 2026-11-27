@@ -1,5 +1,5 @@
 // Le kit partagé avec Platine (police, fond de page, composants), aux couleurs de l'icône de Projecteur.
-@_exported import Coulisses
+@_exported import Coulisse
 import SwiftUI
 
 extension Palette {

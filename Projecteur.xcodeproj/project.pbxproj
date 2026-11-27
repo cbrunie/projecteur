@@ -8,8 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		A1000000000000000000F320 /* ProjecteurTopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F301 /* ProjecteurTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		A1000000000000000000F401 /* Coulisses in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000F411 /* Coulisses */; };
-		A1000000000000000000F402 /* Coulisses in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000F412 /* Coulisses */; };
+		A1000000000000000000F401 /* Coulisse in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000F411 /* Coulisse */; };
+		A1000000000000000000F402 /* Coulisse in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000F412 /* Coulisse */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -103,7 +103,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A1000000000000000000F401 /* Coulisses in Frameworks */,
+				A1000000000000000000F401 /* Coulisse in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -111,7 +111,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A1000000000000000000F402 /* Coulisses in Frameworks */,
+				A1000000000000000000F402 /* Coulisse in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -167,7 +167,7 @@
 			);
 			name = Projecteur;
 			packageProductDependencies = (
-				A1000000000000000000F411 /* Coulisses */,
+				A1000000000000000000F411 /* Coulisse */,
 			);
 			productName = Projecteur;
 			productReference = A1000000000000000000F001 /* Projecteur.app */;
@@ -193,7 +193,7 @@
 			);
 			name = ProjecteurTV;
 			packageProductDependencies = (
-				A1000000000000000000F412 /* Coulisses */,
+				A1000000000000000000F412 /* Coulisse */,
 			);
 			productName = ProjecteurTV;
 			productReference = A1000000000000000000F101 /* ProjecteurTV.app */;
@@ -247,7 +247,7 @@
 			mainGroup = A1000000000000000000F004;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisses" */,
+				A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisse" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1000000000000000000F005 /* Products */;
@@ -621,26 +621,26 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisses" */ = {
+		A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisse" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/cbrunie/coulisses";
+			repositoryURL = "https://github.com/cbrunie/coulisse";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.0;
+				minimumVersion = 2.0.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A1000000000000000000F411 /* Coulisses */ = {
+		A1000000000000000000F411 /* Coulisse */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisses" */;
-			productName = Coulisses;
+			package = A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisse" */;
+			productName = Coulisse;
 		};
-		A1000000000000000000F412 /* Coulisses */ = {
+		A1000000000000000000F412 /* Coulisse */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisses" */;
-			productName = Coulisses;
+			package = A1000000000000000000F410 /* XCRemoteSwiftPackageReference "coulisse" */;
+			productName = Coulisse;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

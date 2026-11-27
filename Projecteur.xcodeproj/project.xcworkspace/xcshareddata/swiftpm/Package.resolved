@@ -1,13 +1,13 @@
 {
-  "originHash" : "a3d3ec8aa8e7bd2015f853dd7c843f2c3e7440d0288e50db434dcf12482a572d",
+  "originHash" : "9478236854a87fcd6694d0f6ba84aa5a1edbc5f7ed5445bb3aa094a650f15902",
   "pins" : [
     {
-      "identity" : "coulisses",
+      "identity" : "coulisse",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/cbrunie/coulisses",
+      "location" : "https://github.com/cbrunie/coulisse",
       "state" : {
-        "revision" : "66881b33e4b4c53caae9751c159ef5c7a702be35",
-        "version" : "1.1.0"
+        "revision" : "e7bb7350a930f50c75f1b3a113e89407c100dba0",
+        "version" : "2.0.0"
       }
     }
   ],
