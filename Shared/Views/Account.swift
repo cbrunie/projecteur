@@ -56,7 +56,7 @@ struct RootView: View {
             }
         }
         .environment(session)
-        .tint(.sage)
+        .tint(.brand)
         .preferredColorScheme(.dark)
     }
 }
@@ -97,7 +97,7 @@ struct LoginView: View {
                 VStack(spacing: 22) {
                     VStack(spacing: 6) {
                         Text("Projecteur").font(.display(48, relativeTo: .largeTitle))
-                        Text("Ton cinéma pour Jellyfin").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Votre cinéma pour Jellyfin").font(.subheadline).foregroundStyle(.secondary)
                     }
                     .padding(.bottom, 10)
 
@@ -137,7 +137,7 @@ struct LoginView: View {
                     Button(action: signIn) {
                         Group {
                             if busy && code == nil {
-                                ProgressView().tint(Color.base100)
+                                ProgressView().tint(Color.brandContent)
                             } else {
                                 Text("Lancer la séance").font(.headline)
                             }
@@ -145,16 +145,16 @@ struct LoginView: View {
                         .frame(maxWidth: .infinity, minHeight: 30)
                     }
                     .buttonStyle(.glassProminent)
-                    .tint(Color.sage)
-                    .foregroundStyle(Color.base100)
+                    .tint(Color.brand)
+                    .foregroundStyle(Color.brandContent)
                     .controlSize(.large)
                     .disabled(busy)
 
                     if let code {
                         VStack(spacing: 6) {
-                            Text("Dans Jellyfin, ouvre Réglages › Quick Connect et saisis")
+                            Text("Dans Jellyfin, ouvrez Réglages › Quick Connect et saisissez")
                                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                            Text(code).font(.display(44, relativeTo: .largeTitle)).tracking(6).foregroundStyle(Color.sage)
+                            Text(code).font(.display(44, relativeTo: .largeTitle)).tracking(6).foregroundStyle(Color.brand)
                             Button("Annuler") { quickConnect?.cancel() }.font(.footnote).foregroundStyle(.secondary)
                         }
                         .padding(.top, 6)
@@ -169,16 +169,9 @@ struct LoginView: View {
                 }
                 .padding(.horizontal, 24)
                 .frame(maxWidth: 560)
-                .padding(.top, side * 0.62)
+                // Le titre tombe dans le faisceau, comme le triangle de l'icône.
+                .padding(.top, side * 0.5)
                 .padding(.bottom, 40)
-                .background(alignment: .top) {
-                    // La bobine, coupée par le haut de l'écran, comme le disque de Platine.
-                    FilmReel()
-                        .frame(width: side, height: side)
-                        .offset(y: -side * 0.38)
-                        .frame(maxWidth: .infinity)
-                        .allowsHitTesting(false)
-                }
                 .frame(maxWidth: .infinity)
             }
             #if !os(tvOS)
@@ -187,9 +180,9 @@ struct LoginView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background {
-            ZStack {
-                Color.base100
-                RadialGradient(colors: [Color.sage.opacity(0.18), .clear], center: .top, startRadius: 0, endRadius: 500)
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: [.base300, .base100], startPoint: .topTrailing, endPoint: .bottomLeading)
+                ProjectorHero().allowsHitTesting(false)
             }
             .ignoresSafeArea()
         }
@@ -200,7 +193,7 @@ struct LoginView: View {
 
     private func field(_ symbol: String, @ViewBuilder content: () -> some View) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: symbol).foregroundStyle(Color.sage).frame(width: 22)
+            Image(systemName: symbol).foregroundStyle(Color.brand).frame(width: 22)
             content()
         }
         .padding(.horizontal, 18)
@@ -299,73 +292,105 @@ struct SettingsView: View {
     }
 }
 
-/// Une bobine de film sous du verre, cousine du disque de Platine : six fenêtres autour du moyeu,
-/// la pellicule enroulée en sillons, et un lent tour sur elle-même.
-struct FilmReel: View {
+/// Le projecteur de l'écran de connexion, à la place du disque de Platine : un projecteur de cinéma
+/// dans le coin haut gauche, ses deux bobines qui tournent, et le faisceau de l'icône qui vient
+/// éclairer le titre. La lampe vacille un peu ; tout s'arrête avec « Réduire les animations ».
+struct ProjectorHero: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Un tour en 24 s. Le temps fait tourner la bobine, sans animation qui emporterait aussi sa place.
-    private static let secondsPerTurn = 24.0
 
     var body: some View {
         GeometryReader { geometry in
-            let side = min(geometry.size.width, geometry.size.height)
-            TimelineView(.animation(paused: reduceMotion)) { context in
-                let turned = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.secondsPerTurn)
-                reel(side)
-                    .rotationEffect(.degrees(reduceMotion ? 0 : turned / Self.secondsPerTurn * 360))
-            }
-            // Le verre reste fixe, comme sur le disque de Platine : en tournant, il fausserait le pivot.
-            .glassEffect(.clear, in: .circle)
-            .frame(width: side, height: side)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .aspectRatio(1, contentMode: .fit)
-    }
-
-    private func reel(_ side: CGFloat) -> some View {
-        ZStack {
-            // La pellicule enroulée, en sillons fins comme ceux du vinyle.
-            Circle()
-                .fill(EllipticalGradient(colors: [Color(hex: 0x1A2216).opacity(0.85), Color.base100.opacity(0.9)], endRadiusFraction: 0.48))
-            Canvas { context, size in
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                for radius in stride(from: size.width * 0.36, to: size.width * 0.49, by: 2) {
-                    let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-                    context.stroke(ring, with: .color(.white.opacity(0.05)), lineWidth: 0.5)
+            let width = geometry.size.width, height = geometry.size.height
+            // Sur iPad et Mac, le projecteur garde une taille de téléphone.
+            let unit = min(width, 520) * 0.36
+            let origin = CGPoint(x: max(width * 0.06, 16), y: max(height * 0.06, 50))
+            let lens = CGPoint(x: origin.x + unit * 1.02, y: origin.y + unit * 0.53)
+            // Là où tombe le titre.
+            let screen = CGPoint(x: width / 2, y: height * 0.4)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+                let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+                // Deux sinus de périodes sans rapport : un vacillement qui ne se répète pas à l'œil.
+                let flicker = reduceMotion ? 1 : 0.92 + 0.04 * sin(time * 23) + 0.04 * sin(time * 7.3)
+                ZStack(alignment: .topLeading) {
+                    beam(from: lens, to: screen, spread: unit * 1.1).opacity(flicker)
+                    projector(unit, turn: time.truncatingRemainder(dividingBy: 6) / 6 * 360)
+                        .offset(x: origin.x, y: origin.y)
                 }
             }
+        }
+    }
 
-            // Le flasque, sombre comme le vinyle, percé de six fenêtres sur la pellicule.
+    /// Un cône de lumière chaude, de la lentille jusqu'au titre, qui s'élargit et s'éteint.
+    private func beam(from lens: CGPoint, to screen: CGPoint, spread: CGFloat) -> some View {
+        Canvas { context, _ in
+            let dx = screen.x - lens.x, dy = screen.y - lens.y
+            let length = (dx * dx + dy * dy).squareRoot()
+            // Perpendiculaire à l'axe du faisceau, pour ouvrir le cône des deux côtés.
+            let nx = -dy / length, ny = dx / length
+            let far = CGPoint(x: lens.x + dx * 1.35, y: lens.y + dy * 1.35)
+            var cone = Path()
+            cone.move(to: CGPoint(x: lens.x + nx * spread * 0.04, y: lens.y + ny * spread * 0.04))
+            cone.addLine(to: CGPoint(x: far.x + nx * spread, y: far.y + ny * spread))
+            cone.addLine(to: CGPoint(x: far.x - nx * spread, y: far.y - ny * spread))
+            cone.addLine(to: CGPoint(x: lens.x - nx * spread * 0.04, y: lens.y - ny * spread * 0.04))
+            cone.closeSubpath()
+            context.fill(cone, with: .radialGradient(
+                Gradient(colors: [Color.brand.opacity(0.7), Color.brand.opacity(0.32), Color.brand.opacity(0.1), .clear]),
+                center: lens, startRadius: 0, endRadius: length * 1.35))
+            // La lumière qui frappe le titre.
+            let pool = spread * 0.9
+            context.fill(Path(ellipseIn: CGRect(x: screen.x - pool, y: screen.y - pool * 0.6, width: pool * 2, height: pool * 1.2)),
+                         with: .radialGradient(Gradient(colors: [Color.brand.opacity(0.18), .clear]),
+                                               center: screen, startRadius: 0, endRadius: pool))
+        }
+        .blur(radius: 6)
+    }
+
+    /// Le projecteur, dessiné dans un carré de côté `unit` : deux bobines sur le boîtier, la lentille à droite.
+    private func projector(_ unit: CGFloat, turn: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            reel(unit * 0.44, turn: turn).offset(x: unit * 0.02, y: 0)
+            reel(unit * 0.38, turn: turn * 1.15).offset(x: unit * 0.46, y: unit * 0.05)
+            // Le boîtier.
+            RoundedRectangle(cornerRadius: unit * 0.07)
+                .fill(LinearGradient(colors: [Color(hex: 0x2C2466), Color.base300], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: unit * 0.07).strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                .frame(width: unit * 0.84, height: unit * 0.4)
+                .offset(y: unit * 0.34)
+                .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
+            // La lentille, et sa lumière.
+            RoundedRectangle(cornerRadius: unit * 0.03)
+                .fill(LinearGradient(colors: [Color(hex: 0x3A3178), Color(hex: 0x1F1A52)], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: unit * 0.03).strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                .frame(width: unit * 0.2, height: unit * 0.18)
+                .offset(x: unit * 0.82, y: unit * 0.44)
             Circle()
-                .fill(LinearGradient(colors: [Color.base300, Color.base200], startPoint: .top, endPoint: .bottom))
-                .frame(width: side * 0.72, height: side * 0.72)
+                .fill(RadialGradient(colors: [.white, Color.brand, Color.brand.opacity(0)], center: .center,
+                                     startRadius: 0, endRadius: unit * 0.09))
+                .frame(width: unit * 0.18, height: unit * 0.18)
+                .offset(x: unit * 0.93, y: unit * 0.44)
+        }
+    }
+
+    /// Une bobine vue de face : un flasque sombre percé de cinq fenêtres, le moyeu couleur faisceau.
+    private func reel(_ size: CGFloat, turn: Double) -> some View {
+        ZStack {
+            Circle()
+                .fill(Color(hex: 0x241E5A))
                 .overlay {
-                    ForEach(0 ..< 6, id: \.self) { index in
+                    ForEach(0 ..< 5, id: \.self) { index in
                         Circle()
-                            .frame(width: side * 0.16, height: side * 0.16)
-                            .offset(y: -side * 0.22)
-                            .rotationEffect(.degrees(Double(index) * 60))
+                            .frame(width: size * 0.24, height: size * 0.24)
+                            .offset(y: -size * 0.26)
+                            .rotationEffect(.degrees(Double(index) * 72))
                             .blendMode(.destinationOut)
                     }
                 }
                 .compositingGroup()
-                .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1))
-                .shadow(color: .black.opacity(0.5), radius: 6, y: 3)
-
-            // L'étiquette sauge au centre, comme celle du disque.
-            Circle()
-                .fill(RadialGradient(colors: [Color(hex: 0xD2EAB8), Color(hex: 0x9FC27F)],
-                                     center: UnitPoint(x: 0.35, y: 0.35), startRadius: 0, endRadius: side * 0.13))
-                .overlay(Circle().strokeBorder(Color.base100.opacity(0.25), lineWidth: 1.5).padding(side * 0.02))
-                .frame(width: side * 0.2, height: side * 0.2)
-                .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
-
-            // Le moyeu.
-            Circle()
-                .fill(Color.base100)
-                .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
-                .frame(width: side * 0.03)
+                .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+            Circle().fill(Color.brand).frame(width: size * 0.16, height: size * 0.16)
         }
-        .frame(width: side, height: side)
+        .frame(width: size, height: size)
+        .rotationEffect(.degrees(turn))
     }
 }

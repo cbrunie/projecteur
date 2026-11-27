@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct ProjecteurApp: App {
     init() {
+        Palette.current = .projecteur
         // Les affiches reviennent sans cesse : AsyncImage passe par URLSession.shared.
         URLCache.shared = URLCache(memoryCapacity: 100_000_000, diskCapacity: 1_000_000_000)
         // Le son des films, même en mode silencieux, et le PiP en arrière-plan.

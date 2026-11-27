@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/cbrunie/coulisses",
       "state" : {
-        "revision" : "12c0d08b802e09e30b3b0c85da30b00bd546a397",
-        "version" : "1.0.0"
+        "revision" : "66881b33e4b4c53caae9751c159ef5c7a702be35",
+        "version" : "1.1.0"
       }
     }
   ],
