@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		A1000000000000000000F320 /* ProjecteurTopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F301 /* ProjecteurTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1000000000000000000F401 /* Coulisses in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000F411 /* Coulisses */; };
+		A1000000000000000000F402 /* Coulisses in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000F412 /* Coulisses */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -101,6 +103,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1000000000000000000F401 /* Coulisses in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -108,6 +111,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1000000000000000000F402 /* Coulisses in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -162,6 +166,9 @@
 				A1000000000000000000F202 /* Shared */,
 			);
 			name = Projecteur;
+			packageProductDependencies = (
+				A1000000000000000000F411 /* Coulisses */,
+			);
 			productName = Projecteur;
 			productReference = A1000000000000000000F001 /* Projecteur.app */;
 			productType = "com.apple.product-type.application";
@@ -185,6 +192,9 @@
 				A1000000000000000000F202 /* Shared */,
 			);
 			name = ProjecteurTV;
+			packageProductDependencies = (
+				A1000000000000000000F412 /* Coulisses */,
+			);
 			productName = ProjecteurTV;
 			productReference = A1000000000000000000F101 /* ProjecteurTV.app */;
 			productType = "com.apple.product-type.application";
@@ -236,6 +246,9 @@
 			);
 			mainGroup = A1000000000000000000F004;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A1000000000000000000F410 /* XCLocalSwiftPackageReference "../coulisses" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1000000000000000000F005 /* Products */;
 			projectDirPath = "";
@@ -606,6 +619,24 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A1000000000000000000F410 /* XCLocalSwiftPackageReference "../coulisses" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../coulisses;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1000000000000000000F411 /* Coulisses */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Coulisses;
+		};
+		A1000000000000000000F412 /* Coulisses */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Coulisses;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A1000000000000000000F009 /* Project object */;
 }

@@ -50,8 +50,9 @@ struct Browser<Root: View>: View {
         let path = path ?? $own
         NavigationStack(path: path) {
             root
-                .navigationDestination(for: Item.self) { DetailView(item: $0) }
-                .navigationDestination(for: SeerrMedia.self) { SeerrDetailView(media: $0) }
+                .pageBackground()
+                .navigationDestination(for: Item.self) { DetailView(item: $0).pageBackground() }
+                .navigationDestination(for: SeerrMedia.self) { SeerrDetailView(media: $0).pageBackground() }
         }
         .environment(\.openItem, OpenItem(path: path))
     }
@@ -191,7 +192,7 @@ struct Shelf<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title3.bold()).padding(.horizontal, Metrics.margin)
+            Text(title).font(.display(20, relativeTo: .title3)).padding(.horizontal, Metrics.margin)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Metrics.spacing) { content }
                     .padding(.horizontal, Metrics.margin)

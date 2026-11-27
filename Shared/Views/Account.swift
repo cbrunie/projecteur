@@ -24,9 +24,9 @@ struct RootView: View {
                         Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser { DiscoverView() } }
                     }
                     #if !os(tvOS)
-                    Tab("Téléchargements", systemImage: "arrow.down.circle", value: "downloads") { NavigationStack { DownloadsView() } }
+                    Tab("Téléchargements", systemImage: "arrow.down.circle", value: "downloads") { NavigationStack { DownloadsView().pageBackground() } }
                     #else
-                    Tab("Réglages", systemImage: "gearshape", value: "settings") { NavigationStack { SettingsView() } }
+                    Tab("Réglages", systemImage: "gearshape", value: "settings") { NavigationStack { SettingsView().pageBackground() } }
                     #endif
                     Tab(value: "search", role: .search) { Browser { SearchView() } }
                 }
@@ -56,6 +56,7 @@ struct RootView: View {
             }
         }
         .environment(session)
+        .tint(.sage)
         .preferredColorScheme(.dark)
     }
 }
@@ -89,53 +90,133 @@ struct LoginView: View {
 
     var body: some View {
         @Bindable var session = session
-        ScrollView {
-            VStack(spacing: 20) {
-                Image(systemName: "play.tv.fill").font(.system(size: 64)).foregroundStyle(.tint)
-                Text("Projecteur").font(.largeTitle.bold())
-                Text("Connectez-vous à votre serveur Jellyfin.").foregroundStyle(.secondary)
-                VStack(spacing: 12) {
-                    TextField("Serveur (http://192.168.1.10:8096)", text: $session.server)
-                        .textContentType(.URL)
-                        #if !os(tvOS)
-                        .keyboardType(.URL)
-                        #endif
-                    TextField("Utilisateur", text: $username).textContentType(.username)
-                    SecureField("Mot de passe", text: $password).textContentType(.password)
-                }
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                #if !os(tvOS)
-                .textFieldStyle(.roundedBorder)
-                #endif
-                Button {
-                    run { try await session.login(username: username, password: password) }
-                } label: {
-                    Text("Se connecter").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent)
-                .disabled(busy || username.isEmpty)
-                if let code {
+        GeometryReader { geometry in
+            // Sur iPad, Mac et Apple TV, le formulaire garde une largeur de téléphone.
+            let side = min(geometry.size.width, 560) * 1.25
+            ScrollView {
+                VStack(spacing: 22) {
                     VStack(spacing: 6) {
-                        Text("Dans Jellyfin, ouvrez Réglages › Quick Connect et saisissez").foregroundStyle(.secondary)
-                        Text(code).font(.system(size: 48, weight: .bold, design: .monospaced))
+                        Text("Projecteur").font(.display(48, relativeTo: .largeTitle))
+                        Text("Ton cinéma pour Jellyfin").font(.subheadline).foregroundStyle(.secondary)
                     }
-                } else {
-                    Button("Quick Connect") {
-                        quickConnect = Task { await runAsync { try await session.quickConnect { code = $0 } }; code = nil }
+                    .padding(.bottom, 10)
+
+                    VStack(spacing: 0) {
+                        field("server.rack") {
+                            TextField("Serveur (http://192.168.1.10:8096)", text: $session.server)
+                                .textContentType(.URL)
+                                #if !os(tvOS)
+                                .keyboardType(.URL)
+                                #endif
+                        }
+                        separator
+                        field("person.fill") {
+                            TextField("Utilisateur", text: $username).textContentType(.username)
+                        }
+                        separator
+                        field("lock.fill") {
+                            SecureField("Mot de passe", text: $password)
+                                .textContentType(.password)
+                                .onSubmit(signIn)
+                        }
                     }
-                    .buttonStyle(.glass)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    #if !os(tvOS)
+                    // Sur Apple TV, les champs ont déjà leur propre fond sous le focus.
+                    .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                    #endif
+
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.yellow)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    Button(action: signIn) {
+                        Group {
+                            if busy && code == nil {
+                                ProgressView().tint(Color.base100)
+                            } else {
+                                Text("Lancer la séance").font(.headline)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Color.sage)
+                    .foregroundStyle(Color.base100)
+                    .controlSize(.large)
                     .disabled(busy)
+
+                    if let code {
+                        VStack(spacing: 6) {
+                            Text("Dans Jellyfin, ouvre Réglages › Quick Connect et saisis")
+                                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Text(code).font(.display(44, relativeTo: .largeTitle)).tracking(6).foregroundStyle(Color.sage)
+                            Button("Annuler") { quickConnect?.cancel() }.font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 6)
+                    } else {
+                        Button("Quick Connect", systemImage: "qrcode") {
+                            quickConnect = Task { await runAsync { try await session.quickConnect { code = $0 } }; code = nil }
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .disabled(busy)
+                    }
                 }
-                if let error { Text(error).foregroundStyle(.red).multilineTextAlignment(.center) }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: 560)
+                .padding(.top, side * 0.62)
+                .padding(.bottom, 40)
+                .background(alignment: .top) {
+                    // La bobine, coupée par le haut de l'écran, comme le disque de Platine.
+                    FilmReel()
+                        .frame(width: side, height: side)
+                        .offset(y: -side * 0.38)
+                        .frame(maxWidth: .infinity)
+                        .allowsHitTesting(false)
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 560)
-            .padding(Metrics.margin)
-            .frame(maxWidth: .infinity)
+            #if !os(tvOS)
+            .scrollDismissesKeyboard(.interactively)
+            #endif
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background {
+            ZStack {
+                Color.base100
+                RadialGradient(colors: [Color.sage.opacity(0.18), .clear], center: .top, startRadius: 0, endRadius: 500)
+            }
+            .ignoresSafeArea()
         }
         .onDisappear { quickConnect?.cancel() }
         // Ajouté depuis les réglages : la feuille se ferme une fois connecté.
         .onChange(of: session.current) { dismiss() }
+    }
+
+    private func field(_ symbol: String, @ViewBuilder content: () -> some View) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).foregroundStyle(Color.sage).frame(width: 22)
+            content()
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+    }
+
+    @ViewBuilder
+    private var separator: some View {
+        #if !os(tvOS)
+        Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5).padding(.leading, 54)
+        #endif
+    }
+
+    private func signIn() {
+        guard !username.isEmpty, !busy else { return }
+        run { try await session.login(username: username, password: password) }
     }
 
     private func run(_ action: @escaping () async throws -> Void) { Task { await runAsync(action) } }
@@ -215,5 +296,72 @@ struct SettingsView: View {
         }
         .navigationTitle("Réglages")
         .sheet(isPresented: $adding) { LoginView() }
+    }
+}
+
+/// Une bobine de film sous du verre, cousine du disque de Platine : six fenêtres autour du moyeu,
+/// la pellicule enroulée en sillons, et un lent tour sur elle-même.
+struct FilmReel: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turning = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            reel(side)
+                .rotationEffect(.degrees(turning ? 360 : 0))
+                .animation(reduceMotion ? nil : .linear(duration: 24).repeatForever(autoreverses: false), value: turning)
+                .frame(width: side, height: side)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .onAppear { turning = !reduceMotion }
+    }
+
+    private func reel(_ side: CGFloat) -> some View {
+        ZStack {
+            // La pellicule enroulée, en sillons fins comme ceux du vinyle.
+            Circle()
+                .fill(EllipticalGradient(colors: [Color(hex: 0x1A2216).opacity(0.85), Color.base100.opacity(0.9)], endRadiusFraction: 0.48))
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                for radius in stride(from: size.width * 0.36, to: size.width * 0.49, by: 2) {
+                    let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+                    context.stroke(ring, with: .color(.white.opacity(0.05)), lineWidth: 0.5)
+                }
+            }
+
+            // Le flasque, sombre comme le vinyle, percé de six fenêtres sur la pellicule.
+            Circle()
+                .fill(LinearGradient(colors: [Color.base300, Color.base200], startPoint: .top, endPoint: .bottom))
+                .frame(width: side * 0.72, height: side * 0.72)
+                .overlay {
+                    ForEach(0 ..< 6, id: \.self) { index in
+                        Circle()
+                            .frame(width: side * 0.16, height: side * 0.16)
+                            .offset(y: -side * 0.22)
+                            .rotationEffect(.degrees(Double(index) * 60))
+                            .blendMode(.destinationOut)
+                    }
+                }
+                .compositingGroup()
+                .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1))
+                .shadow(color: .black.opacity(0.5), radius: 6, y: 3)
+
+            // L'étiquette sauge au centre, comme celle du disque.
+            Circle()
+                .fill(RadialGradient(colors: [Color(hex: 0xD2EAB8), Color(hex: 0x9FC27F)],
+                                     center: UnitPoint(x: 0.35, y: 0.35), startRadius: 0, endRadius: side * 0.13))
+                .overlay(Circle().strokeBorder(Color.base100.opacity(0.25), lineWidth: 1.5).padding(side * 0.02))
+                .frame(width: side * 0.2, height: side * 0.2)
+                .shadow(color: .black.opacity(0.6), radius: 4, y: 2)
+
+            // Le moyeu.
+            Circle()
+                .fill(Color.base100)
+                .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
+                .frame(width: side * 0.03)
+        }
+        .glassEffect(.clear, in: .circle)
     }
 }

@@ -42,7 +42,7 @@ struct HomeView: View {
         }
         .sheet(isPresented: $settings) {
             NavigationStack {
-                SettingsView().toolbar { Button("OK") { settings = false } }
+                SettingsView().pageBackground().toolbar { Button("OK") { settings = false } }
             }
         }
         #endif
