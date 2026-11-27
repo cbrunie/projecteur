@@ -14,6 +14,9 @@ final class PlayerModel {
     var isPlaying = false
     var isBuffering = true
     var isMuted = false
+    /// Le volume de l'appareil (0 à 1) ; `adjustingVolume` pendant qu'on le glisse, pour ne pas être contredit.
+    var volume: Float = AVAudioSession.sharedInstance().outputVolume
+    var adjustingVolume = false
     var rate: Float = 1
     var showsSkipIntro = false
     var canPictureInPicture = false
@@ -47,6 +50,8 @@ final class PlayerModel {
 
     func update(elapsed: Double, duration: Double, status: AVPlayer.TimeControlStatus, inIntro: Bool) {
         if scrubbing == nil { self.elapsed = elapsed }
+        // Les boutons latéraux changent aussi le volume : la barre les suit.
+        if !adjustingVolume { volume = AVAudioSession.sharedInstance().outputVolume }
         self.duration = duration
         isPlaying = status != .paused
         isBuffering = status == .waitingToPlayAtSpecifiedRate
@@ -130,15 +135,14 @@ struct PlayerControls: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Image dans l'image")
-                        RoutePicker().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
+                        AirPlayButton()
                     }
                     .font(.title3)
                     .padding(.horizontal, 4)
                     .glassEffect(.regular.interactive(), in: .capsule)
                 } else {
-                    RoutePicker().frame(width: 44, height: 44)
+                    AirPlayButton()
                         .glassEffect(.regular.interactive(), in: .circle)
-                        .accessibilityLabel("AirPlay")
                 }
                 Spacer()
                 // Le volume de l'appareil, comme le lecteur natif ; le haut-parleur coupe et remet le son.
@@ -150,7 +154,7 @@ struct PlayerControls: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(model.isMuted ? "Remettre le son" : "Couper le son")
-                    VolumeSlider().frame(width: 110, height: 44).padding(.trailing, 14)
+                    VolumeBar(model: model).frame(width: 110).padding(.trailing, 16)
                 }
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
@@ -194,7 +198,7 @@ struct PlayerControls: View {
         // Collées aux bords de la zone sûre, comme le natif : nos marges en plus les resserraient au centre.
         .padding(.horizontal, 4)
         .padding(.top, 14)
-        .padding(.bottom, -14)
+        .padding(.bottom, -6)
     }
 
     /// Vitesse, plus la langue, les sous-titres et la qualité quand il y a le choix.
@@ -328,15 +332,54 @@ struct Scrubber: View {
     }
 }
 
-/// Le curseur de volume du système : le seul qui règle le son de l'appareil, et pas seulement du lecteur.
-struct VolumeSlider: UIViewRepresentable {
-    func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView()
-        view.tintColor = .white
-        return view
-    }
+/// La barre de volume, du même dessin que la barre de progression. Elle règle le volume de
+/// l'appareil par le curseur caché de `MPVolumeView`, seul moyen offert par iOS.
+struct VolumeBar: View {
+    @Bindable var model: PlayerModel
 
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.3))
+                Capsule().fill(.white).frame(width: geometry.size.width * CGFloat(model.isMuted ? 0 : model.volume))
+            }
+            .frame(height: model.adjustingVolume ? 10 : 6)
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    model.adjustingVolume = true
+                    model.volume = Float(min(max(drag.location.x / geometry.size.width, 0), 1))
+                    model.controller?.setVolume(model.volume)
+                }
+                .onEnded { _ in
+                    model.adjustingVolume = false
+                    model.scheduleHide()
+                })
+        }
+        .frame(height: 44)
+        .animation(.snappy(duration: 0.2), value: model.adjustingVolume)
+        .accessibilityElement()
+        .accessibilityLabel("Volume")
+        .accessibilityValue(Int(model.volume * 100).formatted() + " %")
+        .accessibilityAdjustableAction { direction in
+            model.volume = min(max(model.volume + (direction == .increment ? 0.1 : -0.1), 0), 1)
+            model.controller?.setVolume(model.volume)
+        }
+    }
+}
+
+/// AirPlay : notre icône bien centrée, et le bouton du système, invisible, par-dessus pour le toucher.
+struct AirPlayButton: View {
+    var body: some View {
+        Image(systemName: "airplay.video")
+            .font(.body.weight(.semibold))
+            .frame(width: 44, height: 44)
+            .overlay { RoutePicker().opacity(0.02) }
+            .accessibilityElement()
+            .accessibilityLabel("AirPlay")
+            .accessibilityAddTraits(.isButton)
+    }
 }
 
 /// Le bouton AirPlay du système.

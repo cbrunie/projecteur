@@ -1,4 +1,5 @@
 import AVKit
+import MediaPlayer
 import SwiftUI
 
 extension Notification.Name {
@@ -37,6 +38,8 @@ final class PlayerController: PlayerBase {
     private(set) var player: AVPlayer?
     private let playerView = PlayerLayerView()
     private var pictureInPicture: AVPictureInPictureController?
+    /// Le curseur de volume du système, caché : notre barre le pilote, et sa présence retire la bulle de volume d'iOS.
+    private let systemVolume = MPVolumeView(frame: CGRect(x: -100, y: -100, width: 10, height: 10))
     let model = PlayerModel()
     /// Fermé depuis la mini-barre : le PiP s'arrête sans rouvrir le lecteur.
     private var closingFromMiniPlayer = false
@@ -84,6 +87,8 @@ final class PlayerController: PlayerBase {
         playerView.frame = view.bounds
         playerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(playerView)
+        systemVolume.alpha = 0.01
+        view.addSubview(systemVolume)
 
         if AVPictureInPictureController.isPictureInPictureSupported() {
             let pip = AVPictureInPictureController(playerLayer: playerView.playerLayer)
@@ -438,6 +443,11 @@ extension PlayerController {
         player.defaultRate = rate
         if player.timeControlStatus != .paused { player.rate = rate }
         model.rate = rate
+    }
+
+    func setVolume(_ volume: Float) {
+        if player?.isMuted == true { toggleMute() }
+        systemVolume.subviews.compactMap { $0 as? UISlider }.first?.value = volume
     }
 
     func toggleMute() {
