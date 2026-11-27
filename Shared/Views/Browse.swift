@@ -1,11 +1,79 @@
 import SwiftUI
 
-/// Tous les films ou toutes les séries, toutes bibliothèques confondues.
+/// La bibliothèque, rangée comme la discothèque de Platine : les rayons en haut, puis les
+/// derniers arrivés. Sur Apple TV, Films et Séries sont des onglets.
+struct LibraryHome: View {
+    @Environment(\.jellyfin) private var jellyfin
+    @State private var recent: [Item]?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(spacing: 0) {
+                    NavigationLink(value: LibraryRoute(type: "Movie")) { category("Films", "film") }
+                    NavigationLink(value: LibraryRoute(type: "Series")) { category("Séries", "tv") }
+                    #if !os(tvOS)
+                    NavigationLink(value: DownloadsRoute()) { category("Téléchargements", "arrow.down.circle") }
+                    #endif
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, Metrics.margin)
+
+                if recent?.isEmpty != true {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Fraîchement sortis").font(.display(20, relativeTo: .title3)).padding(.horizontal, Metrics.margin)
+                        PosterGrid(items: recent ?? [])
+                    }
+                }
+            }
+            .padding(.vertical)
+        }
+        .navigationTitle("Bibliothèque")
+        .navigationDestination(for: LibraryRoute.self) { route in
+            LibraryView(type: route.type, title: route.type == "Movie" ? "Films" : "Séries").pageBackground()
+        }
+        #if !os(tvOS)
+        .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground() }
+        #endif
+        .task { await load() }
+        .refreshable { await load() }
+        .reloadOnPlayback { await load() }
+    }
+
+    private func category(_ title: String, _ symbol: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(Color.brand).frame(width: 30)
+            Text(title).font(.title3)
+            Spacer()
+            Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 12)
+        .contentShape(.rect)
+    }
+
+    private func load() async {
+        recent = (try? await jellyfin.items([
+            "includeItemTypes": "Movie,Series", "sortBy": "DateCreated", "sortOrder": "Descending", "limit": "24",
+            "fields": "", "enableImageTypes": "Primary",
+        ])) ?? recent ?? []
+    }
+}
+
+struct LibraryRoute: Hashable {
+    let type: String
+}
+
+/// Tous les films ou toutes les séries, toutes bibliothèques confondues. Par titre, rangés par
+/// lettre avec la réglette de Platine ; la grille ne crée que les affiches à l'écran.
 struct LibraryView: View {
     let type: String
     let title: String
     @Environment(\.jellyfin) private var jellyfin
     @State private var items: [Item] = []
+    @State private var sections: [LetterSection<Item>] = []
+    #if !os(tvOS)
+    @State private var tracker = LetterTracker()
+    #endif
     @AppStorage("sort") private var sort = Sort.added
 
     enum Sort: String, CaseIterable {
@@ -16,15 +84,53 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        ScrollView {
-            #if os(tvOS)
-            Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }
-                .pickerStyle(.segmented).padding(.horizontal, Metrics.margin).padding(.bottom, 40)
+        ScrollViewReader { proxy in
+            ScrollView {
+                #if os(tvOS)
+                Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }
+                    .pickerStyle(.segmented).padding(.horizontal, Metrics.margin).padding(.bottom, 40)
+                PosterGrid(items: items).padding(.vertical)
+                #else
+                if sort == .name, !sections.isEmpty {
+                    LazyVGrid(columns: PosterGrid.columns, spacing: Metrics.spacing * 1.5) {
+                        ForEach(sections) { section in
+                            Section {
+                                ForEach(section.items) { item in
+                                    ItemCard(item: item)
+                                        .id(item.id)
+                                        .tracksLetter(section.letter, id: item.id, in: tracker)
+                                }
+                            } header: {
+                                Text(section.letter).font(.display(20, relativeTo: .title3))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Metrics.margin)
+                    .padding(.vertical)
+                } else {
+                    PosterGrid(items: items).padding(.vertical)
+                }
+                #endif
+            }
+            #if !os(tvOS)
+            .scrollIndicators(sort == .name ? .never : .automatic)
+            .tracksListTop(in: tracker)
+            .safeAreaInset(edge: .trailing, spacing: 0) {
+                if sort == .name, !sections.isEmpty {
+                    AlphabetRail(available: sections.map(\.letter), tracker: tracker) { letter in
+                        if let first = sections.first(where: { $0.letter == letter })?.items.first {
+                            proxy.scrollTo(first.id, anchor: .top)
+                        }
+                    }
+                }
+            }
             #endif
-            PosterGrid(items: items).padding(.vertical)
         }
         .navigationTitle(title)
         #if !os(tvOS)
+        // Le titre et le tri sur la même ligne : pas de grand titre qui mange une ligne de plus.
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu("Trier", systemImage: "arrow.up.arrow.down") {
                 Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }
@@ -44,33 +150,7 @@ struct LibraryView: View {
             "sortOrder": sort == .name ? "Ascending" : "Descending", "fields": "", "enableImageTypes": "Primary",
         ]) else { return }
         items = all
-    }
-}
-
-/// Films et séries sous un même onglet (iPhone, iPad, Mac).
-struct LibraryTabs: View {
-    @AppStorage("libraryType") private var type = "Movie"
-
-    var body: some View {
-        LibraryView(type: type, title: type == "Movie" ? "Films" : "Séries")
-            .id(type)
-            .safeAreaInset(edge: .top) {
-                Picker("Bibliothèque", selection: $type) {
-                    Text("Films").tag("Movie")
-                    Text("Séries").tag("Series")
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Metrics.margin)
-                .padding(.bottom, 8)
-            }
-            #if !os(tvOS)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink(value: DownloadsRoute()) { Label("Téléchargements", systemImage: "arrow.down.circle") }
-                }
-            }
-            .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground() }
-            #endif
+        sections = sort == .name ? Alphabet.sections(all, name: \.title) : []
     }
 }
 

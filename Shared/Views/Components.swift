@@ -222,9 +222,10 @@ struct ItemShelf: View {
 struct PosterGrid: View {
     let items: [Item]
 
+    static let columns = [GridItem(.adaptive(minimum: Metrics.poster), spacing: Metrics.spacing, alignment: .top)]
+
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Metrics.poster), spacing: Metrics.spacing, alignment: .top)],
-                  spacing: Metrics.spacing * 1.5) {
+        LazyVGrid(columns: Self.columns, spacing: Metrics.spacing * 1.5) {
             ForEach(items) { ItemCard(item: $0) }
         }
         .padding(.horizontal, Metrics.margin)

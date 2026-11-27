@@ -23,7 +23,7 @@ struct RootView: View {
                     Tab("Réglages", systemImage: "gearshape", value: "settings") { NavigationStack { SettingsView().pageBackground() } }
                     #else
                     // Les téléchargements sont dans la bibliothèque : cinq onglets au plus sur iPhone.
-                    Tab("Bibliothèque", systemImage: "square.stack", value: "library") { Browser(path: $libraryPath) { LibraryTabs() } }
+                    Tab("Bibliothèque", systemImage: "square.stack", value: "library") { Browser(path: $libraryPath) { LibraryHome() } }
                     #endif
                     Tab(value: "search", role: .search) { Browser { SearchView() } }
                 }
@@ -41,6 +41,15 @@ struct RootView: View {
                 }
                 #endif
                 #if DEBUG
+                #if !os(tvOS)
+                // `-debugLibrary Movie` (ou `Series`) : la page Films ou Séries de la bibliothèque.
+                .task {
+                    if let type = UserDefaults.standard.string(forKey: "debugLibrary") {
+                        tab = "library"
+                        libraryPath = NavigationPath([LibraryRoute(type: type)])
+                    }
+                }
+                #endif
                 // `-openURL projecteur://…` : un lien au lancement, sans la confirmation du simulateur.
                 .task { if let link = UserDefaults.standard.string(forKey: "openURL").flatMap(URL.init(string:)) { open(link, with: jellyfin) } }
                 .task {
