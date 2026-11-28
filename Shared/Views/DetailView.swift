@@ -166,16 +166,33 @@ struct DetailView: View {
 
     /// Réalisation et scénario, comme la distribution : la photo, le nom, et un toucher ouvre sa page.
     @ViewBuilder private var crewShelf: some View {
-        let crew = (shown.people ?? []).filter { $0.type == "Director" || $0.type == "Writer" }
+        let crew = Self.merged((shown.people ?? []).filter { $0.type == "Director" || $0.type == "Writer" },
+                               id: \.id, role: { Self.job($0.type) ?? "" })
         if !crew.isEmpty {
             Shelf(title: "Réalisation et scénario") {
-                ForEach(Array(crew.prefix(12).enumerated()), id: \.offset) { _, person in
-                    CastCard(name: person.name ?? "", role: Self.job(person.type),
+                ForEach(crew.prefix(12), id: \.member.id) { entry in
+                    let person = entry.member
+                    CastCard(name: person.name ?? "", role: entry.roles,
                              photo: jellyfin.image(person.id, width: 300)) {
                         open(Item(id: person.id, name: person.name, type: "Person"))
                     }
                 }
             }
+        }
+    }
+
+    /// Une personne une seule fois, avec ses rôles réunis : « Réalisation et scénario ».
+    static func merged<Member>(_ members: [Member], id: (Member) -> some Hashable, role: (Member) -> String) -> [(member: Member, roles: String)] {
+        var order: [AnyHashable] = []
+        var found: [AnyHashable: (member: Member, roles: [String])] = [:]
+        for member in members {
+            let key = AnyHashable(id(member))
+            if found[key] == nil { order.append(key); found[key] = (member, []) }
+            let job = role(member)
+            if !job.isEmpty, found[key]?.roles.contains(job) == false { found[key]?.roles.append(job) }
+        }
+        return order.compactMap { key in
+            found[key].map { ($0.member, ListFormatter.localizedString(byJoining: $0.roles).capitalizedFirst) }
         }
     }
 
@@ -235,4 +252,9 @@ struct DetailView: View {
         if let found = await children { self.children = found }
         if let found = await similar { self.similar = found }
     }
+}
+
+extension String {
+    /// « réalisation et scénario » → « Réalisation et scénario ».
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst().lowercased() }
 }

@@ -388,8 +388,9 @@ struct SeerrDetailView: View {
                 let crew = (shown.credits?.crew ?? []).filter { ["Director", "Screenplay", "Writer"].contains($0.job ?? "") }
                 if !crew.isEmpty {
                     Shelf(title: "Réalisation et scénario") {
-                        ForEach(Array(crew.prefix(12).enumerated()), id: \.offset) { _, member in
-                            CastCard(name: member.name, role: member.job == "Director" ? "Réalisation" : "Scénario", photo: member.photo)
+                        ForEach(DetailView.merged(crew, id: \.id, role: { $0.job == "Director" ? "Réalisation" : "Scénario" }).prefix(12),
+                                id: \.member.id) { entry in
+                            CastCard(name: entry.member.name, role: entry.roles, photo: entry.member.photo)
                         }
                     }
                 }
