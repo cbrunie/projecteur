@@ -409,7 +409,16 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photo) { _, item in if let item { upload(item) } }
         #endif
+        #if os(tvOS)
+        // Une feuille de tvOS prend la taille de son contenu : le formulaire, sans taille propre, s'y écrase.
+        .fullScreenCover(isPresented: $adding) { LoginView() }
+        #else
         .sheet(isPresented: $adding) { LoginView() }
+        #endif
+        #if DEBUG
+        // `-debugAddAccount YES` : la feuille d'ajout de compte, pour les captures.
+        .task { if UserDefaults.standard.bool(forKey: "debugAddAccount") { adding = true } }
+        #endif
         .alert("Compte", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") {}
         } message: {
