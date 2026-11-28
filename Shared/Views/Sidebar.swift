@@ -62,7 +62,7 @@ struct SidebarRoot: View {
                        .init("Téléchargements", systemImage: "arrow.down.circle", id: "downloads")]
                           // Le bouclier de JellyTV : l'administration du serveur, pour un admin.
                           + (isAdmin ? [.init("Admin", systemImage: "shield", id: "admin")] : []),
-                      account: session.userName.isEmpty ? "Comptes" : session.userName, accountID: "account",
+                      account: session.userName.isEmpty ? "Réglages" : session.userName, accountID: "account",
                       selected: page, select: { page = $0 }) {
             LogoImage(url: jellyfin.avatar(), maxPixels: 120) {
                 Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(Color.brand)
@@ -111,7 +111,7 @@ struct TVRoot: View {
                 if seerr != nil {
                     Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
                 }
-                Tab("Comptes", systemImage: "person.2", value: "account") { NavigationStack { SettingsView().pageBackground() } }
+                Tab("Réglages", systemImage: "gearshape", value: "account") { NavigationStack { SettingsView().pageBackground() } }
             }
         }
         .tabViewStyle(.sidebarAdaptable)

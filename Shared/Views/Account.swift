@@ -324,16 +324,17 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.wide ? 50 : 28) {
-                accounts
                 ServersSection()
+                accounts
             }
             .padding(Metrics.margin)
-            .frame(maxWidth: 1200, alignment: .leading)
-            // Le fond de page sur toute la largeur, pas seulement sous le contenu.
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: 1100, alignment: .leading)
+            // Au centre de la page, en largeur comme en hauteur ; le fond, lui, sur tout l'écran.
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical, alignment: .center)
         }
         #if !os(tvOS)
-        .navigationTitle("Comptes")
+        .navigationTitle("Réglages")
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .confirmationDialog(chosen?.userName ?? "", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }),
