@@ -172,6 +172,16 @@ struct LibraryView: View {
                         }
                     }
                 }
+                // Grille ou sections, dans la liste : la flèche gauche y mène toujours (en haut à droite,
+                // le bouton restait hors d'atteinte sur tvOS 26). Rien à regrouper par ajout.
+                if sort != .added {
+                    Button { sectioned.toggle() } label: {
+                        FilterRow(title: sectioned ? "Sections" : "Grille",
+                                  symbol: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3") {
+                            Image(systemName: "arrow.left.arrow.right").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 if !genres.isEmpty {
                     Section {
                         ForEach(genres, id: \.self) { name in
@@ -192,24 +202,6 @@ struct LibraryView: View {
                     IndexedPosterGrid(sections: groups, size: Self.tvPoster)
                 } else {
                     ScrollView { SkeletonGrid(count: 24).padding(.vertical) }
-                }
-            }
-            // Grille ou sections, en haut à droite, au niveau de l'onglet ; rien à regrouper par ajout.
-            // Sa zone de focus couvre toute la largeur : on l'atteint en montant de n'importe quelle
-            // colonne, même quand une section n'a qu'une affiche.
-            .overlay(alignment: .top) {
-                if sort != .added {
-                    HStack {
-                        Spacer()
-                        Button { sectioned.toggle() } label: {
-                            Label(sectioned ? "Sections" : "Grille", systemImage: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3")
-                                .font(.system(size: 24, weight: .medium))
-                        }
-                        .buttonStyle(.glass)
-                    }
-                    .padding(.trailing, Metrics.margin)
-                    .focusSection()
-                    .offset(y: -66)
                 }
             }
             // Un quart de l'écart avec la liste en moins : la place va aux affiches.
