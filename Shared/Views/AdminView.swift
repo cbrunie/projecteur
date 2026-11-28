@@ -3,6 +3,8 @@ import SwiftUI
 /// L'administration du serveur Jellyfin, réservée aux admins, comme les réglages de DroppedNeedle
 /// dans Platine : le serveur, les bibliothèques, les utilisateurs, ce qui se regarde, les tâches.
 struct AdminView: View {
+    /// Le « OK » d'une feuille ; pas dans une page de la barre latérale.
+    var showsDone = true
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
@@ -66,7 +68,7 @@ struct AdminView: View {
             .navigationTitle("Administration")
             #if !os(tvOS)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+            .toolbar { if showsDone { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } } }
             #endif
             .confirmationDialog("Redémarrer le serveur ?", isPresented: $confirmsRestart, titleVisibility: .visible) {
                 Button("Redémarrer", role: .destructive) { restart() }
