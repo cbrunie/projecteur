@@ -283,6 +283,7 @@ struct ItemMenuButton: View {
         } label: {
             MoreLabel()
         }
+        .menuIndicator(.hidden)
         .moreButtonStyle()
     }
 
@@ -292,19 +293,30 @@ struct ItemMenuButton: View {
 
 /// Le rond « ••• » qui ouvre les actions d'une fiche, de la même hauteur que le bouton voisin.
 extension View {
-    func moreButtonStyle() -> some View {
+    @ViewBuilder func moreButtonStyle() -> some View {
+        #if targetEnvironment(macCatalyst)
+        // Sur Mac, le style de bouton dessine le cadre d'un menu natif : le rond est dans `MoreLabel`.
+        menuStyle(.button).buttonStyle(.plain).accessibilityLabel("Actions")
+        #else
         buttonStyle(.glass)
             .buttonBorderShape(.circle)
             .controlSize(.large)
             .glassLabel()
             .accessibilityLabel("Actions")
+        #endif
     }
 }
 
 /// L'icône « ••• ».
 struct MoreLabel: View {
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+        // Sur Mac, un menu ignore le style de bouton : le rond en verre est dessiné ici, à la hauteur de « Lire ».
+        Image(systemName: "ellipsis").font(.headline).foregroundStyle(.white).frame(width: 44, height: 44)
+            .glassEffect(.regular.interactive(), in: .circle)
+        #else
         Image(systemName: "ellipsis").font(.headline).frame(width: 34, height: 34)
+        #endif
     }
 }
 
@@ -328,6 +340,7 @@ struct SeerrMenuButton: View {
         } label: {
             MoreLabel()
         }
+        .menuIndicator(.hidden)
         .moreButtonStyle()
     }
 }
@@ -472,7 +485,7 @@ struct TagChips: View {
                 }
                 .padding(.horizontal, Metrics.margin)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .scrollClipDisabled()
         }
     }

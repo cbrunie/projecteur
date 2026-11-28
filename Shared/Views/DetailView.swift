@@ -118,7 +118,7 @@ struct DetailView: View {
                 }
                 .padding(.horizontal, Metrics.margin)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .scrollClipDisabled()
         }
         #if os(tvOS)

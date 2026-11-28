@@ -52,7 +52,8 @@ struct HomeView: View {
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         // Comme Platine : le compte et les téléchargements derrière l'avatar ; sur Apple TV, Réglages est un onglet.
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            // Sur iPad et Mac, le compte et les téléchargements sont dans la barre latérale.
+            if !Metrics.wide { ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Compte", systemImage: "person.crop.circle") { settings = true }
                     NavigationLink(value: DownloadsRoute()) { Label("Téléchargements", systemImage: "arrow.down.circle") }
@@ -60,7 +61,7 @@ struct HomeView: View {
                     Image(systemName: "person.crop.circle")
                 }
                 .accessibilityLabel("Compte et téléchargements")
-            }
+            } }
         }
 
         #if DEBUG
@@ -127,7 +128,7 @@ struct Hero: View {
         Carousel(items: items) { item, inset in
             // Une scène : l'affiche porte déjà le titre, qui doublerait le logo.
             HeroLayout(image: jellyfin.backdrop(item) ?? jellyfin.poster(item), info: Array((item.genres ?? []).prefix(2)),
-                       certification: item.officialRating, inset: inset, open: { open(item) }) {
+                       certification: item.officialRating, overview: item.overview, inset: inset, open: { open(item) }) {
                 TitleLogo(item: item, height: Metrics.wide ? 120 : Metrics.landscape * 0.38, alignment: Metrics.wide ? .bottomLeading : .center)
             } actions: {
                 PlayButton(item: item, prominent: false)

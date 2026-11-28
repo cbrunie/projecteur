@@ -212,7 +212,7 @@ struct Shelf<Content: View>: View {
                 LazyHStack(alignment: .top, spacing: Metrics.spacing) { content }
                     .padding(.horizontal, Metrics.margin)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .scrollClipDisabled()
         }
     }
@@ -292,7 +292,7 @@ struct SkeletonShelf: View {
                 .padding(.horizontal, Metrics.margin)
             }
             .scrollDisabled(true)
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
         }
         .skeletonPulse()
         .accessibilityHidden(true)

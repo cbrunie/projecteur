@@ -25,9 +25,13 @@ struct Carousel<Element: Identifiable, Page: View>: View {
             }
             .contentMargins(.horizontal, 0, for: .scrollContent)
             .scrollTargetBehavior(.paging)
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .scrollPosition(id: $current)
-            .containerRelativeFrame(.vertical) { height, _ in min(height * 0.8, 860) }
+            // Moins haut sur iPad et Mac, comme JellyTV : les premiers rayons restent à l'écran.
+            .containerRelativeFrame(.vertical) { height, _ in Metrics.wide ? min(height * 0.66, 760) : min(height * 0.8, 860) }
+            .overlay(alignment: .bottom) {
+                if Metrics.wide { dots.padding(.bottom, 18) }
+            }
             .ignoresSafeArea(edges: .horizontal)
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { leading = $0 }
             .task(id: current) {
@@ -39,9 +43,13 @@ struct Carousel<Element: Identifiable, Page: View>: View {
                 withAnimation { current = items[(index + 1) % items.count].id }
             }
 
-            PageDots(ids: items.map(\.id), current: current ?? items.first?.id, progress: progress)
+            if !Metrics.wide { dots }
         }
         #endif
+    }
+
+    private var dots: some View {
+        PageDots(ids: items.map(\.id), current: current ?? items.first?.id, progress: progress)
     }
 }
 
@@ -52,6 +60,8 @@ struct HeroLayout<Title: View, Actions: View>: View {
     let info: [String]
     var certification: String? = nil
     var score: Int? = nil
+    /// Sur iPad, Mac et Apple TV seulement, sous les infos, comme JellyTV.
+    var overview: String? = nil
     var inset: CGFloat = 0
     let open: () -> Void
     @ViewBuilder var title: Title
@@ -83,6 +93,10 @@ struct HeroLayout<Title: View, Actions: View>: View {
                     }
                     .font(.subheadline.weight(.medium))
                     .shadow(color: .black.opacity(0.6), radius: 6)
+                    if let overview, !overview.isEmpty {
+                        Text(overview).font(.callout).lineLimit(2)
+                            .shadow(color: .black.opacity(0.6), radius: 6)
+                    }
                     HStack(spacing: 12) { actions }
                         .padding(.top, 4)
                 }

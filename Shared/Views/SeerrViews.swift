@@ -83,9 +83,12 @@ struct DiscoverView: View {
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         // Mes demandes, en haut à droite.
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: RequestsRoute()) { Image(systemName: "tray.and.arrow.down") }
-                    .accessibilityLabel("Mes demandes")
+            // Sur iPad et Mac, « Mes demandes » est dans la barre latérale.
+            if !Metrics.wide {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: RequestsRoute()) { Image(systemName: "tray.and.arrow.down") }
+                        .accessibilityLabel("Mes demandes")
+                }
             }
         }
         #endif
@@ -188,7 +191,7 @@ struct SeerrHeroPage: View {
         HeroLayout(image: media.backdrop ?? media.posterLarge,
                    info: [media.kind == "movie" ? "Film" : "Série"] + (media.genreIds ?? []).prefix(2).compactMap { genres[$0] },
                    score: media.voteAverage.flatMap { $0 > 0 ? Int(($0 * 10).rounded()) : nil },
-                   inset: inset, open: { open(media) }) {
+                   overview: media.overview, inset: inset, open: { open(media) }) {
             Text(media.displayTitle).font(.display(Metrics.wide ? 46 : 34, relativeTo: .largeTitle))
                 .multilineTextAlignment(Metrics.wide ? .leading : .center).lineLimit(2)
                 .shadow(color: .black.opacity(0.6), radius: 8)
@@ -483,7 +486,7 @@ struct SeerrDetailView: View {
             }
             .padding(.horizontal, Metrics.margin)
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.never)
         .scrollClipDisabled()
     }
 

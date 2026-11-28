@@ -16,26 +16,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if let jellyfin = session.jellyfin {
-                TabView(selection: $tab) {
-                    Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
-                    if session.seerr != nil {
-                        Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
-                    }
-                    #if os(tvOS)
-                    Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
-                    Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
-                    Tab("Réglages", systemImage: "gearshape", value: "settings") { NavigationStack { SettingsView().pageBackground() } }
-                    #else
-                    // Les téléchargements sont dans la bibliothèque : cinq onglets au plus sur iPhone.
-                    Tab("Bibliothèque", systemImage: "square.stack", value: "library") { Browser(path: $libraryPath) { LibraryHome() } }
-                    #endif
-                    Tab(value: "search", role: .search) { Browser { SearchView() } }
-                }
-                .tabViewStyle(.sidebarAdaptable)
-                #if !os(tvOS)
-                // Une vidéo en PiP : la mini-barre dans la navigation, comme le mini-lecteur de Platine.
-                .modifier(MiniPlayerAccessory())
-                #endif
+                navigation
                 .id(session.current?.id)
                 .environment(\.jellyfin, jellyfin)
                 .environment(\.seerr, session.seerr)
@@ -44,6 +25,7 @@ struct RootView: View {
                 // Hors ligne, ou le serveur hors d'atteinte : droit aux téléchargements.
                 .task(id: session.current?.id) {
                     guard await !jellyfin.isReachable() else { return }
+                    if Metrics.wide { tab = "downloads"; return }
                     tab = "home"
                     homePath = NavigationPath([DownloadsRoute()])
                 }
@@ -69,6 +51,7 @@ struct RootView: View {
                 // `-debugLibrary Movie` (ou `Series`) : la page Films ou Séries de la bibliothèque.
                 .task {
                     if let type = UserDefaults.standard.string(forKey: "debugLibrary") {
+                        if Metrics.wide { tab = type == "Movie" ? "movies" : "shows"; return }
                         tab = "library"
                         libraryPath = NavigationPath([LibraryRoute(type: type)])
                     }
@@ -130,6 +113,41 @@ struct RootView: View {
         .environment(session)
         .tint(.brand)
         .preferredColorScheme(.dark)
+    }
+    /// Les onglets sur iPhone et Apple TV ; la barre latérale sur iPad et Mac.
+    @ViewBuilder private var navigation: some View {
+        #if !os(tvOS)
+        if Metrics.wide {
+            SidebarRoot(page: $tab, homePath: $homePath, discoverPath: $discoverPath)
+        } else {
+            tabs
+        }
+        #else
+        tabs
+        #endif
+    }
+
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
+            if session.seerr != nil {
+                Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
+            }
+            #if os(tvOS)
+            Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
+            Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
+            Tab("Réglages", systemImage: "gearshape", value: "settings") { NavigationStack { SettingsView().pageBackground() } }
+            #else
+            // Les téléchargements sont dans la bibliothèque : cinq onglets au plus sur iPhone.
+            Tab("Bibliothèque", systemImage: "square.stack", value: "library") { Browser(path: $libraryPath) { LibraryHome() } }
+            #endif
+            Tab(value: "search", role: .search) { Browser { SearchView() } }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        #if !os(tvOS)
+        // Une vidéo en PiP : la mini-barre dans la navigation, comme le mini-lecteur de Platine.
+        .modifier(MiniPlayerAccessory())
+        #endif
     }
 }
 
