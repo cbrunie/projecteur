@@ -355,7 +355,8 @@ struct SeerrDetailView: View {
             VStack(alignment: .leading, spacing: Metrics.spacing * 2.5) {
                 DetailHero(poster: shown.posterLarge, backdrop: shown.backdrop, title: shown.displayTitle,
                            genres: (shown.genres ?? []).map(\.name), certification: shown.certification,
-                           overview: shown.overview, facts: facts, score: score) {
+                           overview: shown.overview, facts: facts, score: score,
+                           credit: shown.credits?.crew?.first { $0.job == "Director" }.map { "\(shown.kind == "tv" ? "Une série de" : "Un film de") \($0.name)" }) {
                     // Dans la bibliothèque : la même fiche qu'un titre de Jellyfin, seul le bouton change.
                     if available, let libraryItem {
                         PlayButton(item: libraryItem, prominent: false)
@@ -380,7 +381,7 @@ struct SeerrDetailView: View {
                 if !similar.isEmpty { Shelf(title: "Similaires") { ForEach(similar) { SeerrCard(media: $0) } } }
                 if !recommended.isEmpty { Shelf(title: "Plus à découvrir") { ForEach(recommended) { SeerrCard(media: $0) } } }
                 if let cast = shown.credits?.cast, !cast.isEmpty {
-                    Shelf(title: "Distribution et équipe technique") {
+                    Shelf(title: "Distribution") {
                         ForEach(cast.prefix(25), id: \.id) { CastCard(name: $0.name, role: $0.character, photo: $0.photo) }
                     }
                 }

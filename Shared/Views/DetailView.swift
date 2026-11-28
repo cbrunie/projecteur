@@ -18,6 +18,20 @@ struct DetailView: View {
     private var isSeries: Bool { item.type == "Series" }
 
     var body: some View {
+        if item.type == "Person" { PersonView(person: item) } else { page }
+    }
+
+    private var directors: [Person] { (shown.people ?? []).filter { $0.type == "Director" } }
+
+    /// « Un film de Cristian Mungiu », « Une série de … » : le réalisateur en vue, sous le titre.
+    private var credit: String? {
+        let names = directors.prefix(2).compactMap(\.name)
+        guard !names.isEmpty else { return nil }
+        let what = shown.type == "Series" ? "Une série de" : shown.type == "Episode" ? "Réalisé par" : "Un film de"
+        return "\(what) \(names.joined(separator: " et "))"
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.spacing * 2.5) {
                 hero
@@ -55,7 +69,8 @@ struct DetailView: View {
         DetailHero(poster: jellyfin.poster(shown), backdrop: jellyfin.backdrop(shown), logo: jellyfin.logo(shown),
                    title: shown.type == "Episode" ? shown.seriesName ?? shown.title : shown.title,
                    genres: shown.genres ?? [], certification: shown.officialRating,
-                   overview: shown.overview, facts: facts, score: score) {
+                   overview: shown.overview, facts: facts, score: score, credit: credit,
+                   openCredit: directors.first.map { director in { open(Item(id: director.id, name: director.name, type: "Person")) } }) {
             if !shown.isFolder || isSeries { PlayButton(item: shown, prominent: false) }
             ItemMenuButton(item: shown)
         }
@@ -135,8 +150,9 @@ struct DetailView: View {
     }
 
     @ViewBuilder private var cast: some View {
-        if let people = shown.people, !people.isEmpty {
-            Shelf(title: "Distribution et équipe technique") {
+        // Les acteurs seulement ; l'équipe technique est dans les informations, le réalisateur sous le titre.
+        if let people = shown.people?.filter({ $0.type == "Actor" || $0.type == "GuestStar" }), !people.isEmpty {
+            Shelf(title: "Distribution") {
                 ForEach(people.prefix(25)) { person in
                     CastCard(name: person.name ?? "", role: person.role.flatMap { $0.isEmpty ? nil : $0 } ?? Self.job(person.type),
                              photo: jellyfin.image(person.id, width: 300)) {
@@ -165,7 +181,18 @@ struct DetailView: View {
             shown.officialRating.map { ("Évaluation de l'âge", $0) },
             shown.runtime > 0 && !isSeries ? ("Durée", shown.runtime.duration) : nil,
             shown.originalTitle.flatMap { $0 != shown.title ? ("Titre original", $0) : nil },
+            crew("Director", "Réalisation"),
+            crew("Writer", "Scénario"),
+            crew("Producer", "Production"),
+            crew("Composer", "Musique"),
         ].compactMap(\.self)
+    }
+
+    private func crew(_ type: String, _ label: String) -> (label: String, value: String)? {
+        let names = (shown.people ?? []).filter { $0.type == type }.compactMap(\.name)
+        var seen = Set<String>()
+        let unique = names.filter { seen.insert($0).inserted }
+        return unique.isEmpty ? nil : (label, unique.prefix(4).joined(separator: ", "))
     }
 
     // MARK: Données
@@ -178,8 +205,6 @@ struct DetailView: View {
         async let children: [Item]? = {
             switch type {
             case "Season": try? await jellyfin.episodes(series ?? "", season: id)
-            case "Person": try? await jellyfin.items(["personIds": id, "includeItemTypes": "Movie,Series",
-                                                     "sortBy": "ProductionYear", "sortOrder": "Descending"])
             case _ where item.isFolder && !isSeries:
                 try? await jellyfin.items(["parentId": id, "recursive": "false", "sortBy": "ProductionYear,SortName"])
             default: nil

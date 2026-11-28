@@ -68,6 +68,14 @@ struct RootView: View {
                         tab = "home"
                         homePath.append(latest)
                     }
+                    // `-debugOpenPerson YES` : le premier acteur du dernier film ajouté.
+                    if UserDefaults.standard.bool(forKey: "debugOpenPerson"),
+                       let latest = try? await jellyfin.items(["includeItemTypes": "Movie", "sortBy": "DateCreated",
+                                                               "sortOrder": "Descending", "limit": "1"]).first,
+                       let actor = try? await jellyfin.item(latest.id).people?.first(where: { $0.type == "Actor" }) {
+                        tab = "home"
+                        homePath.append(Item(id: actor.id, name: actor.name, type: "Person"))
+                    }
                     // `-debugRequests YES` : mes demandes Seerr.
                     if UserDefaults.standard.bool(forKey: "debugRequests") {
                         tab = "discover"

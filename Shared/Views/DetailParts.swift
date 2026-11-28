@@ -55,6 +55,9 @@ struct DetailHero<Actions: View>: View {
     var facts: [String] = []
     /// La note TMDB, en pourcentage.
     var score: Int? = nil
+    /// « Un film de Cristian Mungiu » sous le titre, et ce qu'ouvre un toucher dessus.
+    var credit: String? = nil
+    var openCredit: (() -> Void)? = nil
     @ViewBuilder var actions: Actions
 
     @State private var expanded = false
@@ -78,6 +81,14 @@ struct DetailHero<Actions: View>: View {
                             }
                             .font(.subheadline.weight(.medium))
                             .shadow(color: .black.opacity(0.6), radius: 6)
+                        }
+                        if let credit {
+                            Button { openCredit?() } label: {
+                                Text(credit).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                                    .shadow(color: .black.opacity(0.6), radius: 6)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(openCredit == nil)
                         }
                     }
                     .padding(.horizontal, Metrics.margin)
