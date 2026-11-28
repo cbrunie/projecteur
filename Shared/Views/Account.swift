@@ -308,7 +308,7 @@ struct LoginView: View {
     }
 }
 
-/// Les réglages : les comptes, en médaillons comme « Qui regarde ? », et « + » pour en ajouter un.
+/// Les comptes, en médaillons comme « Qui regarde ? », et « + » pour en ajouter un.
 /// Un compte touché : l'utiliser, connecter ou déconnecter son Seerr, le déconnecter.
 struct SettingsView: View {
     @Environment(Session.self) private var session
@@ -319,7 +319,6 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                SectionTitle("Comptes")
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: Metrics.wide ? 60 : 28) {
                         ForEach(session.accounts) { account in
@@ -348,7 +347,7 @@ struct SettingsView: View {
             .padding(Metrics.margin)
         }
         #if !os(tvOS)
-        .navigationTitle("Réglages")
+        .navigationTitle("Comptes")
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .confirmationDialog(chosen?.userName ?? "", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }),

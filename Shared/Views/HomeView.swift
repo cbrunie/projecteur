@@ -55,12 +55,12 @@ struct HomeView: View {
             // Sur iPad et Mac, le compte et les téléchargements sont dans la barre latérale.
             if !Metrics.wide { ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Réglages", systemImage: "gearshape") { settings = true }
+                    Button("Comptes", systemImage: "person.2") { settings = true }
                     NavigationLink(value: DownloadsRoute()) { Label("Téléchargements", systemImage: "arrow.down.circle") }
                 } label: {
                     Image(systemName: "person.crop.circle")
                 }
-                .accessibilityLabel("Réglages et téléchargements")
+                .accessibilityLabel("Comptes et téléchargements")
             } }
         }
 
