@@ -86,30 +86,50 @@ struct TVRoot: View {
     @State private var choosing = !TVRoot.chosen && UserDefaults.standard.string(forKey: "debugTab") == nil
 
     static var chosen = false
+    /// La pile de chaque onglet, gardée ici : choisir de nouveau l'onglet en cours la vide et le
+    /// ramène à sa première page, comme l'app TV.
+    @State private var paths: [String: NavigationPath] = [:]
+
+    private var selection: Binding<String> {
+        Binding(get: { page }) { new in
+            if new == page {
+                switch new {
+                case "home": homePath = NavigationPath()
+                case "discover": discoverPath = NavigationPath()
+                default: paths[new] = NavigationPath()
+                }
+            }
+            page = new
+        }
+    }
+
+    private func path(_ tab: String) -> Binding<NavigationPath> {
+        Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })
+    }
 
     var body: some View {
-        TabView(selection: $page) {
+        TabView(selection: selection) {
             // En tête, comme JellyTV : qui regarde. Les réglages du compte sont au pied, derrière l'engrenage.
             Tab(session.userName.isEmpty ? "Profils" : session.userName, systemImage: "person.crop.circle", value: "profiles") {
                 ProfilePicker { page = "home" }
             }
-            Tab(value: "search", role: .search) { Browser { SearchView() } }
+            Tab(value: "search", role: .search) { Browser(path: path("search")) { SearchView() } }
             Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
             if seerr != nil {
                 Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
             }
             TabSection("Bibliothèque") {
-                Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
-                Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
+                Tab("Films", systemImage: "film", value: "movies") { Browser(path: path("movies")) { LibraryView(type: "Movie", title: "Films") } }
+                Tab("Séries", systemImage: "tv", value: "shows") { Browser(path: path("shows")) { LibraryView(type: "Series", title: "Séries") } }
             }
             // Le pied du Mac et de l'iPad, détaché par une section sans titre (hors d'une section, tvOS le
             // remonterait en haut). Sur tvOS 27, chaque saut de ligne du titre ajoute ~18 pt : le pied
             // descend tout en bas (Découvrir et Demandes prennent deux rangées de plus). tvOS 26 n'en
             // garde qu'une ligne, et ignore tout en-tête qui n'est pas un texte (mesuré sur Séjour).
             TabSection(String(repeating: "\n", count: seerr == nil ? 10 : 6)) {
-                Tab("Suivis", systemImage: "heart", value: "following") { Browser { FollowingView() } }
+                Tab("Suivis", systemImage: "heart", value: "following") { Browser(path: path("following")) { FollowingView() } }
                 if seerr != nil {
-                    Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
+                    Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser(path: path("requests")) { RequestsView().navigationTitle("Demandes") } }
                 }
                 Tab("Réglages", systemImage: "gearshape", value: "account") { NavigationStack { SettingsView().pageBackground() } }
             }
