@@ -435,41 +435,6 @@ extension Section where Parent == SectionTitle, Footer == EmptyView, Content: Vi
     }
 }
 
-#if os(tvOS)
-/// Une ligne de liste de filtres à gauche, comme la bibliothèque de l'app TV : l'icône dans un rond,
-/// sous celle de l'onglet, le texte à taille de menu.
-struct FilterRow<Trailing: View>: View {
-    let title: String
-    let symbol: String
-    /// La couleur d'un état ; sans elle, l'icône suit le texte (noire sous le focus).
-    var tint: Color? = nil
-    @ViewBuilder var trailing: Trailing
-
-    var body: some View {
-        HStack(spacing: 17) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
-                .frame(width: 42, height: 42)
-                .background(.white.opacity(0.14), in: .circle)
-            Text(title).font(.system(size: 26, weight: .medium)).lineLimit(1)
-            Spacer(minLength: 0)
-            trailing
-        }
-        // tvOS ignore `listRowInsets` : l'icône rejoint celle de l'onglet (mesuré, 11 pt).
-        .padding(.leading, -11)
-    }
-}
-
-extension View {
-    /// La liste de filtres à gauche, mesurée sur l'app TV : 320 pt, sous l'onglet, la première ligne
-    /// à la hauteur du contenu ; le plateau soulevé déborde sans être coupé.
-    func filterList() -> some View {
-        scrollClipDisabled()
-            .frame(width: 330)
-            .padding(.leading, -30)
-            .padding(.top, 40)
-    }
-}
-#endif
 
 /// Une page vide (rien de suivi, aucune demande, serveur injoignable). Sur Apple TV, le message
 /// prend le focus : sans rien de sélectionnable, la télécommande restait coincée dans la page,

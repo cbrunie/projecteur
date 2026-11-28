@@ -102,9 +102,11 @@ struct TVRoot: View {
                 Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
                 Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
             }
-            // Le pied du Mac et de l'iPad, détaché par une section sans titre (tvOS ne dessine pas de
-            // trait) : hors d'une section, il remonterait en haut.
-            TabSection("") {
+            // Le pied du Mac et de l'iPad, détaché par une section sans titre (hors d'une section, tvOS le
+            // remonterait en haut). Sur tvOS 27, chaque saut de ligne du titre ajoute ~18 pt : le pied
+            // descend tout en bas (Découvrir et Demandes prennent deux rangées de plus). tvOS 26 n'en
+            // garde qu'une ligne, et ignore tout en-tête qui n'est pas un texte (mesuré sur Séjour).
+            TabSection(String(repeating: "\n", count: seerr == nil ? 10 : 6)) {
                 Tab("Suivis", systemImage: "heart", value: "following") { Browser { FollowingView() } }
                 if seerr != nil {
                     Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
