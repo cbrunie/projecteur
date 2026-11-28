@@ -194,21 +194,7 @@ struct SeerrHero: View {
                 withAnimation { page = items[(index + 1) % items.count].id }
             }
 
-            HStack(spacing: 8) {
-                ForEach(items) { item in
-                    if item.id == (page ?? items.first?.id) {
-                        Capsule().fill(.white.opacity(0.3)).frame(width: 52, height: 8)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(.white).frame(width: max(8, 52 * progress), height: 8)
-                            }
-                    } else {
-                        Circle().fill(.white.opacity(0.4)).frame(width: 8, height: 8)
-                    }
-                }
-            }
-            .animation(.snappy, value: page)
-            .frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
+            PageDots(ids: items.map(\.id), current: page ?? items.first?.id, progress: progress)
         }
         #endif
     }

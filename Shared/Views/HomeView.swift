@@ -15,10 +15,10 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.spacing * 2) {
                 if !featured.isEmpty { Hero(items: featured) }
-                ItemShelf(title: "Reprendre", items: resume, style: .landscape, play: true)
-                ItemShelf(title: "À suivre", items: nextUp, style: .landscape, play: true)
+                ItemShelf(title: "Continuer à regarder", subtitle: "Vos films et séries en cours", items: resume, style: .landscape, play: true)
+                ItemShelf(title: "À suivre", subtitle: "Les prochains épisodes de vos séries", items: nextUp, style: .landscape, play: true)
                 ForEach(latest, id: \.library.id) { shelf in
-                    ItemShelf(title: "Ajouts récents · \(shelf.library.title)", items: shelf.items)
+                    ItemShelf(title: "Ajouts récents · \(shelf.library.title)", subtitle: "Arrivés dernièrement sur le serveur", items: shelf.items)
                 }
                 if let error {
                     ContentUnavailableView("Serveur injoignable", systemImage: "wifi.exclamationmark", description: Text(error))
@@ -32,6 +32,15 @@ struct HomeView: View {
         .reloadOnPlayback { await load() }
         #if !os(tvOS)
         .toolbarVisibility(.hidden, for: .navigationBar)
+        // Le titre de la page posé sur l'affiche, comme Découvrir.
+        .overlay(alignment: .topLeading) {
+            if !featured.isEmpty {
+                Text("Accueil").font(.display(34, relativeTo: .largeTitle))
+                    .shadow(color: .black.opacity(0.5), radius: 8)
+                    .padding(.horizontal, Metrics.margin)
+                    .allowsHitTesting(false)
+            }
+        }
         // Le compte en haut à droite, comme l'app TV ; sur Apple TV, Réglages est un onglet.
         .overlay(alignment: .topTrailing) {
             Button("Comptes et réglages", systemImage: "person.crop.circle") { settings = true }
@@ -54,7 +63,7 @@ struct HomeView: View {
             async let resume = jellyfin.resume()
             async let nextUp = jellyfin.nextUp()
             async let featured = jellyfin.items(["includeItemTypes": "Movie,Series", "sortBy": "DateCreated",
-                                                 "sortOrder": "Descending", "imageTypes": "Backdrop", "limit": "8",
+                                                 "sortOrder": "Descending", "imageTypes": "Backdrop", "limit": "8", "fields": Jellyfin.listFields + ",Genres,OfficialRating",
                                                  "isPlayed": "false"])
             let libraries = try await jellyfin.views().filter { ["movies", "tvshows"].contains($0.collectionType ?? "") }
             var latest: [(Item, [Item])] = []
@@ -68,40 +77,74 @@ struct HomeView: View {
     }
 }
 
-/// Le grand bandeau : image plein cadre, logo, résumé, Lire et Infos. Un carrousel sur
-/// iPhone/iPad/Mac ; sur Apple TV la première affiche, la télécommande descend aux rayons.
+/// L'en-tête de l'accueil, comme celui de Découvrir : l'affiche en grand, le logo, les genres et
+/// l'âge ; Lire (avec la progression d'une reprise) et les favoris ; des points qui se remplissent.
+/// Sur Apple TV, la première affiche seule : la télécommande descend aux rayons.
 struct Hero: View {
     let items: [Item]
     @State private var page: String?
-    /// L'encoche ou la Dynamic Island à gauche, en paysage : les images passent dessous, pas le texte.
+    /// Où en est le défilement automatique de la page en cours, de 0 à 1.
+    @State private var progress: Double = 0
+    /// L'encoche ou la Dynamic Island à gauche, en paysage.
     @State private var leading: CGFloat = 0
+    private static let interval = 8.0
 
     var body: some View {
         #if os(tvOS)
         HeroPage(item: items[0]).frame(height: 840)
         #else
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(items) { HeroPage(item: $0, inset: leading).containerRelativeFrame(.horizontal) }
+        VStack(spacing: 18) {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(items) { HeroPage(item: $0, inset: leading).containerRelativeFrame(.horizontal) }
+                }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
-        }
-        // Une page = tout l'écran : calées sur la zone sûre, les pages débordaient de l'encoche
-        // en paysage et laissaient voir la suivante.
-        .contentMargins(.horizontal, 0, for: .scrollContent)
-        .scrollTargetBehavior(.paging)
-        .scrollIndicators(.hidden)
-        .scrollPosition(id: $page)
-        .containerRelativeFrame(.vertical) { height, _ in min(height * 0.72, 720) }
-        .ignoresSafeArea(edges: .horizontal)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { leading = $0 }
-        .task(id: page) {
-            // Défilement automatique, comme l'app TV.
-            try? await Task.sleep(for: .seconds(8))
-            let index = items.firstIndex { $0.id == page } ?? 0
-            withAnimation { page = items[(index + 1) % items.count].id }
+            .contentMargins(.horizontal, 0, for: .scrollContent)
+            .scrollTargetBehavior(.paging)
+            .scrollIndicators(.hidden)
+            .scrollPosition(id: $page)
+            .containerRelativeFrame(.vertical) { height, _ in min(height * 0.8, 860) }
+            .ignoresSafeArea(edges: .horizontal)
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { leading = $0 }
+            .task(id: page) {
+                // Défilement automatique : le point en cours se remplit, puis la page suivante arrive.
+                progress = 0
+                withAnimation(.linear(duration: Self.interval)) { progress = 1 }
+                try? await Task.sleep(for: .seconds(Self.interval))
+                guard !Task.isCancelled else { return }
+                let index = items.firstIndex { $0.id == page } ?? 0
+                withAnimation { page = items[(index + 1) % items.count].id }
+            }
+
+            PageDots(ids: items.map(\.id), current: page ?? items.first?.id, progress: progress)
         }
         #endif
+    }
+}
+
+/// Les points sous un carrousel : celui de la page en cours s'allonge et se remplit.
+struct PageDots<ID: Hashable>: View {
+    let ids: [ID]
+    let current: ID?
+    let progress: Double
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(ids, id: \.self) { id in
+                if id == current {
+                    Capsule().fill(.white.opacity(0.3)).frame(width: 52, height: 8)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.white).frame(width: max(8, 52 * progress), height: 8)
+                        }
+                } else {
+                    Circle().fill(.white.opacity(0.4)).frame(width: 8, height: 8)
+                }
+            }
+        }
+        .animation(.snappy, value: current)
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
     }
 }
 
@@ -110,38 +153,54 @@ struct HeroPage: View {
     var inset: CGFloat = 0
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
+    @State private var favorite: Bool?
+    #if !os(tvOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    /// Sur iPhone en portrait, l'affiche remplit mieux qu'une image en 16:9.
+    private var image: URL? {
+        #if os(tvOS)
+        jellyfin.backdrop(item)
+        #else
+        sizeClass == .compact ? jellyfin.poster(item) ?? jellyfin.backdrop(item) : jellyfin.backdrop(item)
+        #endif
+    }
 
     var body: some View {
-        Artwork(url: jellyfin.backdrop(item))
-            .overlay {
-                LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.85), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 14) {
-                    TitleLogo(item: item, height: Metrics.landscape * 0.4)
-                    Text([item.productionYear.map(String.init), item.genres?.prefix(2).joined(separator: ", ")]
-                        .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    if let overview = item.overview {
-                        Text(overview).font(.callout).lineLimit(2).frame(maxWidth: 640, alignment: .leading)
+        VStack(spacing: 16) {
+            Artwork(url: image)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.65), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(maxHeight: .infinity)
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 10) {
+                        TitleLogo(item: item, height: Metrics.landscape * 0.38)
+                        HStack(spacing: 8) {
+                            Text((item.genres ?? []).prefix(2).joined(separator: " • "))
+                            if let rating = item.officialRating { Badge(text: rating) }
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .shadow(color: .black.opacity(0.6), radius: 6)
                     }
-                    HStack {
-                        PlayButton(item: item)
-                        Button("Infos", systemImage: "info.circle") { open(item) }
-                            .buttonStyle(.glass)
-                            .glassLabel()
-                    }
+                    .padding(.horizontal, Metrics.margin)
                 }
-                .padding(Metrics.margin)
-                .padding(.leading, inset)
-                .padding(.bottom, Metrics.spacing)
+                .contentShape(.rect)
+                #if !os(tvOS)
+                .onTapGesture { open(item) }
+                #endif
+
+            HStack(spacing: 12) {
+                PlayButton(item: item, prominent: false)
+                let isFavorite = favorite ?? (item.userData?.isFavorite == true)
+                RoundButton(symbol: isFavorite ? "checkmark" : "plus", label: isFavorite ? "Retirer des favoris" : "Ajouter aux favoris") {
+                    favorite = !isFavorite
+                    Task { try? await jellyfin.setFavorite(item.id, !isFavorite) }
+                }
             }
-            .clipped()
-            .contentShape(.rect)
-            #if !os(tvOS)
-            .onTapGesture { open(item) }
-            #endif
+        }
+        .padding(.leading, inset)
     }
 }
 
@@ -176,7 +235,17 @@ struct PlayButton: View {
         Button {
             if let target { PlayerController.play(target, with: jellyfin, audio: audio, subtitle: subtitle) }
         } label: {
-            Label(label, systemImage: "play.fill").frame(minWidth: prominent ? 120 : 170, minHeight: prominent ? nil : 34)
+            if !prominent, let target, let progress = target.progress {
+                // « ▶ ━━━━── 41 min » : où l'on en est, et ce qui reste.
+                HStack(spacing: 10) {
+                    Image(systemName: "play.fill")
+                    ProgressView(value: progress).tint(.white).frame(width: 70)
+                    Text((target.runtime - target.resumeSeconds).duration).monospacedDigit()
+                }
+                .frame(minWidth: 170, minHeight: 34)
+            } else {
+                Label(label, systemImage: "play.fill").frame(minWidth: prominent ? 120 : 170, minHeight: prominent ? nil : 34)
+            }
         }
         .disabled(target == nil)
         .task(id: item.id) { await findNext() }

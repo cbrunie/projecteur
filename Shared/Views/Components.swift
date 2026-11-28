@@ -221,13 +221,14 @@ struct Shelf<Content: View>: View {
 
 struct ItemShelf: View {
     let title: String
+    var subtitle: String? = nil
     let items: [Item]
     var style = CardStyle.poster
     var play = false
 
     var body: some View {
         if !items.isEmpty {
-            Shelf(title: title) {
+            Shelf(title: title, subtitle: subtitle) {
                 ForEach(items) { ItemCard(item: $0, style: style, play: play) }
             }
         }
