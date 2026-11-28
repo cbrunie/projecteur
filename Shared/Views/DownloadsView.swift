@@ -77,6 +77,7 @@ struct DownloadButton: View {
             }
         }
         .buttonStyle(.glass)
+        .glassLabel()
     }
 }
 #endif

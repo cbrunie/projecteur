@@ -46,6 +46,22 @@ struct Seerr {
     func genres(_ kind: String) async throws -> [SeerrGenre] { try await get("discover/genreslider/\(kind)") }
 
     func network(_ id: Int) async throws -> SeerrCompany { try await get("network/\(id)") }
+
+    /// `similar` ou `recommendations` d'un titre.
+    func related(_ media: SeerrMedia, _ kind: String) async throws -> [SeerrMedia] {
+        try await (get("\(media.kind)/\(media.id)/\(kind)") as Page).results.filter(\.isMedia).map {
+            var related = $0
+            related.mediaType = related.mediaType ?? media.kind
+            return related
+        }
+    }
+
+    /// Rotten Tomatoes et IMDb, quand Seerr les connaît.
+    func ratings(_ media: SeerrMedia) async -> SeerrRatings? {
+        if media.kind == "movie" { return try? await get("movie/\(media.id)/ratingscombined") }
+        guard let rt: SeerrRatings.Tomatoes = try? await get("tv/\(media.id)/ratings") else { return nil }
+        return SeerrRatings(rt: rt, imdb: nil)
+    }
     func studio(_ id: Int) async throws -> SeerrCompany { try await get("studio/\(id)") }
 
     func search(_ query: String) async throws -> [SeerrMedia] {
@@ -105,6 +121,89 @@ struct SeerrMedia: Decodable, Identifiable, Hashable {
     let mediaInfo: Info?
     /// Dans le détail d'une série seulement.
     let seasons: [Season]?
+    // Dans le détail seulement.
+    let genres: [Named]?
+    let runtime: Int?
+    let episodeRunTime: [Int]?
+    let numberOfSeasons: Int?
+    let tagline: String?
+    let credits: Credits?
+    let relatedVideos: [Video]?
+    let keywords: [Named]?
+    let productionCompanies: [Named]?
+    let networks: [Named]?
+    let watchProviders: [Providers]?
+    let releases: Releases?
+    let contentRatings: ContentRatings?
+    let originalTitle: String?
+    let originalName: String?
+
+    struct Named: Decodable, Hashable {
+        let id: Int?
+        let name: String
+    }
+
+    struct Credits: Decodable, Hashable {
+        let cast: [Member]?
+        let crew: [Member]?
+    }
+
+    struct Member: Decodable, Hashable {
+        let id: Int
+        let name: String
+        let character: String?
+        let job: String?
+        let profilePath: String?
+        var photo: URL? { profilePath.flatMap { URL(string: "https://image.tmdb.org/t/p/w300" + $0) } }
+    }
+
+    struct Video: Decodable, Hashable {
+        let key: String?
+        let name: String?
+        let site: String?
+        let type: String?
+        var youtube: (watch: URL, thumbnail: URL)? {
+            guard site == "YouTube", let key,
+                  let watch = URL(string: "https://www.youtube.com/watch?v=" + key),
+                  let thumbnail = URL(string: "https://img.youtube.com/vi/\(key)/hqdefault.jpg") else { return nil }
+            return (watch, thumbnail)
+        }
+    }
+
+    struct Providers: Decodable, Hashable {
+        let region: String?
+        let flatrate: [Provider]?
+
+        enum CodingKeys: String, CodingKey {
+            case region = "iso_3166_1", flatrate
+        }
+    }
+
+    struct Provider: Decodable, Hashable {
+        let id: Int
+        let name: String
+        let logoPath: String?
+        var logo: URL? { logoPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w154" + $0) } }
+    }
+
+    struct Releases: Decodable, Hashable {
+        let results: [Release]?
+        struct Release: Decodable, Hashable {
+            let region: String?
+            let dates: [Dated]?
+            enum CodingKeys: String, CodingKey { case region = "iso_3166_1", dates = "release_dates" }
+        }
+        struct Dated: Decodable, Hashable { let certification: String? }
+    }
+
+    struct ContentRatings: Decodable, Hashable {
+        let results: [Rated]?
+        struct Rated: Decodable, Hashable {
+            let region: String?
+            let rating: String?
+            enum CodingKeys: String, CodingKey { case region = "iso_3166_1", rating }
+        }
+    }
 
     struct Season: Decodable, Hashable {
         let seasonNumber: Int
@@ -154,7 +253,39 @@ struct SeerrMedia: Decodable, Identifiable, Hashable {
         default: nil
         }
     }
+    /// L'âge conseillé : celui de la France, sinon des États-Unis.
+    var certification: String? {
+        let movie = ["FR", "US"].lazy.compactMap { region in
+            self.releases?.results?.first { $0.region == region }?.dates?.compactMap(\.certification).first { !$0.isEmpty }
+        }.first
+        let tv = ["FR", "US"].lazy.compactMap { region in
+            self.contentRatings?.results?.first { $0.region == region }?.rating.flatMap { $0.isEmpty ? nil : $0 }
+        }.first
+        return movie ?? tv
+    }
+
+    /// Les plateformes d'abonnement du pays de l'appareil.
+    var streamingProviders: [Provider] {
+        let region = Locale.current.region?.identifier ?? "FR"
+        return watchProviders?.first { $0.region == region }?.flatrate ?? []
+    }
+
     var poster: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w500" + $0) } }
     var posterLarge: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w780" + $0) } }
     var backdrop: URL? { backdropPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w1280" + $0) } }
+}
+
+/// Les notes de Rotten Tomatoes et d'IMDb, via Seerr.
+struct SeerrRatings: Decodable {
+    let rt: Tomatoes?
+    let imdb: IMDb?
+
+    struct Tomatoes: Decodable {
+        let criticsScore: Int?
+        let audienceScore: Int?
+    }
+
+    struct IMDb: Decodable {
+        let criticsScore: Double?
+    }
 }

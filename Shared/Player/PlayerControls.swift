@@ -119,6 +119,7 @@ struct PlayerControls: View {
             if model.showsSkipIntro {
                 Button("Passer l'intro", systemImage: "forward.end.fill") { model.controller?.skipIntro() }
                     .buttonStyle(.glass)
+                    .glassLabel()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, model.controlsVisible ? 150 : 40)
                     .padding(.trailing, 24)

@@ -1,38 +1,47 @@
 import SwiftUI
 
-/// La fiche d'un film, d'une série, d'un épisode ou d'une collection : image plein cadre,
-/// lecture, pistes audio et sous-titres, saisons et épisodes, distribution, titres similaires.
+/// La fiche d'un film, d'une série, d'un épisode ou d'une collection : l'affiche en grand, Lire et
+/// les actions, le résumé ; puis les saisons, les bandes-annonces, les titres similaires, la
+/// distribution, « À propos », les mots-clés et les informations.
 struct DetailView: View {
     let item: Item
     @Environment(\.jellyfin) private var jellyfin
+    @Environment(\.openItem) private var open
     @State private var full: Item?
     @State private var seasons: [Item] = []
     @State private var season: String?
     @State private var episodes: [Item] = []
     @State private var children: [Item] = []
     @State private var similar: [Item] = []
-    @State private var audio: Int?
-    @State private var subtitle: Int?
 
     private var shown: Item { full ?? item }
     private var isSeries: Bool { item.type == "Series" }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.spacing * 2) {
-                header
+            VStack(alignment: .leading, spacing: Metrics.spacing * 2.5) {
+                hero
                 if isSeries { seasonSection }
                 if !children.isEmpty { PosterGrid(items: children) }
-                if let people = shown.people?.filter({ $0.type == "Actor" || $0.type == "Director" }), !people.isEmpty {
-                    Shelf(title: "Distribution") { ForEach(people.prefix(20)) { PersonCard(person: $0) } }
+                trailers
+                ItemShelf(title: "Similaires", items: similar)
+                cast
+                if shown.type == "Movie" || isSeries || shown.type == "Episode" {
+                    AboutShelf(title: shown.title, genres: shown.genres ?? [], overview: shown.overview, ratings: ratings)
                 }
-                ItemShelf(title: "Dans le même genre", items: similar)
+                TagChips(tags: shown.tags ?? [])
+                InfoList(rows: info)
             }
             .padding(.bottom, Metrics.margin)
         }
         .fullBleed()
         #if !os(tvOS)
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .toolbar {
+            if let link = URL(string: jellyfin.server.absoluteString + "/web/#/details?id=" + shown.id) {
+                ShareLink(item: link, subject: Text(shown.title))
+            }
+        }
         #endif
         .task(id: item.id) { await load() }
         .reloadOnPlayback { await load() }
@@ -40,117 +49,79 @@ struct DetailView: View {
 
     // MARK: En-tête
 
-    private var header: some View {
-        Artwork(url: jellyfin.backdrop(shown))
-            .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
-            .overlay {
-                LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: .black.opacity(0.9), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 14) {
-                    TitleLogo(item: shown, height: Metrics.landscape * 0.45)
-                    if shown.type == "Episode" {
-                        Text([shown.episodeLabel, shown.title].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")).font(.title3.bold())
-                    }
-                    facts
-                    HStack(spacing: 12) {
-                        if !shown.isFolder || isSeries {
-                            PlayButton(item: shown, audio: audio, subtitle: subtitle)
-                            Button { toggle(played: true) } label: {
-                                Image(systemName: shown.played ? "checkmark.circle.fill" : "checkmark.circle")
-                            }
-                            .buttonStyle(.glass)
-                        }
-                        Button { toggle(played: false) } label: {
-                            Image(systemName: shown.userData?.isFavorite == true ? "heart.fill" : "heart")
-                        }
-                        .buttonStyle(.glass)
-                        if !shown.isFolder {
-                            trackMenus
-                            #if !os(tvOS)
-                            DownloadButton(item: shown)
-                            #endif
-                        }
-                    }
-                    if let tagline = shown.taglines?.first { Text(tagline).font(.headline) }
-                    if let overview = shown.overview {
-                        Text(overview).font(.callout).foregroundStyle(.secondary)
-                            .lineLimit(4).frame(maxWidth: 760, alignment: .leading)
-                    }
+    private var hero: some View {
+        DetailHero(poster: jellyfin.poster(shown), backdrop: jellyfin.backdrop(shown), logo: jellyfin.logo(shown),
+                   title: shown.type == "Episode" ? shown.seriesName ?? shown.title : shown.title,
+                   genres: shown.genres ?? [], certification: shown.officialRating,
+                   overview: shown.overview, facts: facts, ratings: ratings) {
+            if !shown.isFolder || isSeries {
+                PlayButton(item: shown, prominent: false)
+                RoundButton(symbol: shown.played ? "checkmark.circle.fill" : "checkmark", label: shown.played ? "Marquer non vu" : "Marquer vu") {
+                    toggle(played: true)
                 }
-                .padding(Metrics.margin)
             }
-            .clipped()
-            #if os(tvOS)
-            .focusSection()
+            RoundButton(symbol: shown.userData?.isFavorite == true ? "heart.fill" : "heart",
+                        label: shown.userData?.isFavorite == true ? "Retirer des favoris" : "Ajouter aux favoris") {
+                toggle(played: false)
+            }
+            #if !os(tvOS)
+            if !shown.isFolder {
+                DownloadButton(item: shown)
+                    .font(.headline)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+            }
             #endif
+        }
     }
 
-    /// 2024 · 16+ · 1 h 52 · ★ 7,4 · 4K · Dolby Vision
-    private var facts: some View {
+    /// « S1 · É2 • 2024 • 1 h 52 • 4K • Dolby Vision »
+    private var facts: [String] {
         let video = shown.video
         let range = video?.videoRangeType.flatMap { $0 == "SDR" ? nil : $0.hasPrefix("DOVI") ? "Dolby Vision" : "HDR" }
-        let parts = [
+        return [
+            shown.type == "Episode" ? [shown.episodeLabel, shown.title].compactMap(\.self).joined(separator: " · ") : nil,
             shown.productionYear.map(String.init),
-            shown.officialRating,
-            shown.runtime > 0 ? shown.runtime.duration : nil,
-            shown.communityRating.map { "★ " + $0.formatted(.number.precision(.fractionLength(1))) },
+            shown.runtime > 0 && !isSeries ? shown.runtime.duration : nil,
             (video?.width ?? 0) >= 3800 ? "4K" : nil,
             range,
-            shown.genres?.prefix(3).joined(separator: ", "),
-        ]
-        return Text(parts.compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+        ].compactMap(\.self).filter { !$0.isEmpty }
     }
 
-    /// Le choix des pistes avant la lecture ; les sous-titres se changent aussi dans le lecteur.
-    @ViewBuilder private var trackMenus: some View {
-        if shown.audioStreams.count > 1 {
-            Menu {
-                Picker("Audio", selection: $audio) {
-                    Text("Par défaut").tag(Int?.none)
-                    ForEach(shown.audioStreams, id: \.index) { Text($0.displayTitle ?? "Piste \($0.index)").tag(Int?.some($0.index)) }
-                }
-            } label: { Image(systemName: "waveform") }
-            .buttonStyle(.glass)
-        }
-        if !shown.subtitleStreams.isEmpty {
-            Menu {
-                Picker("Sous-titres", selection: $subtitle) {
-                    Text("Par défaut").tag(Int?.none)
-                    Text("Aucun").tag(Int?.some(-1))
-                    ForEach(shown.subtitleStreams, id: \.index) { stream in
-                        // Les sous-titres image (PGS, VobSub) sont incrustés par le serveur.
-                        Text((stream.displayTitle ?? "Piste \(stream.index)") + (stream.isTextSubtitleStream == true ? "" : " (incrustés)"))
-                            .tag(Int?.some(stream.index))
-                    }
-                }
-            } label: { Image(systemName: "captions.bubble") }
-            .buttonStyle(.glass)
-        }
+    private var ratings: [Rating] {
+        [
+            shown.communityRating.map { Rating(source: "★", value: $0.formatted(.number.precision(.fractionLength(1))), color: .yellow) },
+            shown.criticRating.map { Rating(source: "Critiques", value: "\(Int($0)) %", color: Color(hex: 0xFA6E59)) },
+        ].compactMap(\.self)
     }
 
     // MARK: Saisons
 
     @ViewBuilder private var seasonSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if seasons.count > 1 {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 10) {
-                        ForEach(seasons) { candidate in
-                            Button(candidate.title) { season = candidate.id }
-                                .buttonStyle(.glass)
-                                .tint(candidate.id == season ? Color.brand : nil)
-                                .foregroundStyle(candidate.id == season ? Color.brandContent : .primary)
-                                .fontWeight(candidate.id == season ? .bold : .regular)
-                        }
-                    }
-                    .padding(.horizontal, Metrics.margin)
+        VStack(alignment: .leading, spacing: 12) {
+            // « Saison 1 ⌃⌄ » : un menu pour changer de saison.
+            Menu {
+                Picker("Saison", selection: $season) {
+                    ForEach(seasons) { Text($0.title).tag(Optional($0.id)) }
                 }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(seasons.first { $0.id == season }?.title ?? "Épisodes").font(.display(20, relativeTo: .title3))
+                    if seasons.count > 1 { Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)) }
+                }
+                .foregroundStyle(.white)
             }
-            ItemShelf(title: seasons.first { $0.id == season }?.title ?? "Épisodes", items: episodes, style: .landscape, play: true)
+            .disabled(seasons.count < 2)
+            .padding(.horizontal, Metrics.margin)
+
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: Metrics.spacing) {
+                    ForEach(episodes) { EpisodeCard(item: $0) }
+                }
+                .padding(.horizontal, Metrics.margin)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
         }
         #if os(tvOS)
         .focusSection()
@@ -159,6 +130,60 @@ struct DetailView: View {
             guard let season else { return }
             episodes = (try? await jellyfin.episodes(item.id, season: season)) ?? episodes
         }
+    }
+
+    // MARK: Sections
+
+    @ViewBuilder private var trailers: some View {
+        let videos = (shown.remoteTrailers ?? []).compactMap { trailer -> (name: String, key: String)? in
+            guard let url = trailer.url.flatMap({ URLComponents(string: $0) }) else { return nil }
+            let key = url.queryItems?.first { $0.name == "v" }?.value
+                ?? (url.host?.contains("youtu.be") == true ? String(url.path.dropFirst()) : nil)
+            return key.map { (trailer.name ?? "Bande-annonce", $0) }
+        }
+        if !videos.isEmpty {
+            Shelf(title: "Bandes-annonces") {
+                ForEach(videos, id: \.key) { video in
+                    if let watch = URL(string: "https://www.youtube.com/watch?v=" + video.key) {
+                        TrailerCard(name: video.name, thumbnail: URL(string: "https://img.youtube.com/vi/\(video.key)/hqdefault.jpg"), url: watch)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var cast: some View {
+        if let people = shown.people, !people.isEmpty {
+            Shelf(title: "Distribution et équipe technique") {
+                ForEach(people.prefix(25)) { person in
+                    CastCard(name: person.name ?? "", role: person.role.flatMap { $0.isEmpty ? nil : $0 } ?? Self.job(person.type),
+                             photo: jellyfin.image(person.id, width: 300)) {
+                        open(Item(id: person.id, name: person.name, type: "Person"))
+                    }
+                }
+            }
+        }
+    }
+
+    private static func job(_ type: String?) -> String? {
+        switch type {
+        case "Director": "Réalisation"
+        case "Writer": "Scénario"
+        case "Producer": "Production"
+        case "Composer": "Musique"
+        default: nil
+        }
+    }
+
+    private var info: [(label: String, value: String)] {
+        let studios = (shown.studios ?? []).compactMap(\.name)
+        return [
+            studios.isEmpty ? nil : ("Studio", studios.joined(separator: ", ")),
+            shown.premiereDate?.longDate.map { (shown.type == "Series" ? "Première diffusion" : "Date de sortie", $0) },
+            shown.officialRating.map { ("Évaluation de l'âge", $0) },
+            shown.runtime > 0 && !isSeries ? ("Durée", shown.runtime.duration) : nil,
+            shown.originalTitle.flatMap { $0 != shown.title ? ("Titre original", $0) : nil },
+        ].compactMap(\.self)
     }
 
     // MARK: Données
@@ -188,25 +213,5 @@ struct DetailView: View {
             else { try? await jellyfin.setFavorite(target.id, target.userData?.isFavorite != true) }
             await load()
         }
-    }
-}
-
-struct PersonCard: View {
-    let person: Person
-    @Environment(\.jellyfin) private var jellyfin
-    @Environment(\.openItem) private var open
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Button { open(Item(id: person.id, name: person.name, type: "Person")) } label: {
-                Artwork(url: jellyfin.image(person.id, width: 300))
-                    .frame(width: Metrics.poster * 0.8, height: Metrics.poster * 0.8)
-                    .clipShape(.circle)
-            }
-            .cardButton()
-            Text(person.name ?? "").font(.caption.weight(.medium)).lineLimit(1)
-            Text(person.role ?? (person.type == "Director" ? "Réalisation" : "")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .frame(width: Metrics.poster * 0.9)
     }
 }

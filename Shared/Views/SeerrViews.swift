@@ -261,6 +261,7 @@ struct SeerrHeroPage: View {
                         .frame(minWidth: 180, minHeight: 34)
                 }
                 .buttonStyle(.glass)
+                .glassLabel()
                 .controlSize(.large)
                 action
             }
@@ -306,6 +307,7 @@ struct SeerrHeroPage: View {
                 .frame(width: 34, height: 34)
         }
         .buttonStyle(.glass)
+        .glassLabel()
         .buttonBorderShape(.circle)
         .controlSize(.large)
         .disabled(!available && (requested || media.status >= 2))
@@ -459,63 +461,117 @@ struct SeerrDetailView: View {
     @Environment(\.seerr) private var seerr
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
+    @Environment(\.openURL) private var openURL
     @State private var details: SeerrMedia?
+    @State private var similar: [SeerrMedia] = []
+    @State private var recommended: [SeerrMedia] = []
+    @State private var scores: SeerrRatings?
     @State private var requested = false
     @State private var chosen: Set<Int> = []
     @State private var error: String?
 
     private var shown: SeerrMedia { details ?? media }
+    private var available: Bool { shown.status >= 4 && shown.mediaInfo?.jellyfinMediaId != nil }
+    private var trailers: [(name: String, watch: URL, thumbnail: URL)] {
+        (shown.relatedVideos ?? []).filter { ["Trailer", "Teaser"].contains($0.type ?? "") }.compactMap { video in
+            video.youtube.map { (video.name ?? "Bande-annonce", $0.watch, $0.thumbnail) }
+        }
+    }
 
     var body: some View {
         ScrollView {
-            Artwork(url: shown.backdrop)
-                .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
-                .overlay {
-                    LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: .black.opacity(0.9), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(shown.displayTitle).font(.largeTitle.bold())
-                        Text([shown.year, shown.kind == "tv" ? "Série" : "Film",
-                              shown.voteAverage.map { "★ " + $0.formatted(.number.precision(.fractionLength(1))) }]
-                            .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        HStack {
-                            if let id = shown.mediaInfo?.jellyfinMediaId, shown.status >= 4 {
-                                Button("Regarder", systemImage: "play.fill") {
-                                    Task { if let item = try? await jellyfin.item(id) { open(item) } }
-                                }
-                                .buttonStyle(.glassProminent)
-                                .foregroundStyle(Color.brandContent)
-                            }
-                            if shown.status < 5 {
-                                Button(requested ? "Demandé" : shown.statusLabel ?? "Demander",
-                                       systemImage: requested || shown.status >= 2 ? "clock" : "plus") { request() }
-                                    .buttonStyle(.glassProminent)
-                                    .foregroundStyle(Color.brandContent)
-                                    .disabled(requested || (2...3).contains(shown.status) || (shown.kind == "tv" && chosen.isEmpty && details != nil
-                                        && !shown.requestableSeasons.isEmpty))
-                            }
+            VStack(alignment: .leading, spacing: Metrics.spacing * 2.5) {
+                DetailHero(poster: shown.posterLarge, backdrop: shown.backdrop, title: shown.displayTitle,
+                           genres: (shown.genres ?? []).map(\.name), certification: shown.certification,
+                           overview: shown.overview, facts: facts, ratings: ratings) {
+                    if available {
+                        DetailButton(title: "Regarder", symbol: "play.fill") {
+                            Task { if let id = shown.mediaInfo?.jellyfinMediaId, let item = try? await jellyfin.item(id) { open(item) } }
                         }
-                        if shown.kind == "tv", shown.status < 5, !requested, shown.requestableSeasons.count > 1 {
-                            seasonPicker
-                        }
-                        if let error { Text(error).foregroundStyle(.red).font(.callout) }
-                        if let overview = shown.overview {
-                            Text(overview).font(.callout).foregroundStyle(.secondary).lineLimit(6)
-                                .frame(maxWidth: 760, alignment: .leading)
-                        }
+                    } else {
+                        DetailButton(title: requested ? "Demandé" : shown.statusLabel ?? "Demander",
+                                     symbol: requested || shown.status >= 2 ? "clock" : "plus") { request() }
+                            .disabled(requested || (2...3).contains(shown.status)
+                                || (shown.kind == "tv" && chosen.isEmpty && details != nil && !shown.requestableSeasons.isEmpty))
                     }
-                    .padding(Metrics.margin)
+                    if let trailer = trailers.first {
+                        RoundButton(symbol: "play.rectangle", label: "Bande-annonce") { openURL(trailer.watch) }
+                    }
                 }
-                .clipped()
+                if shown.kind == "tv", !available, shown.status < 5, !requested, shown.requestableSeasons.count > 1 {
+                    seasonPicker
+                }
+                if let error { Text(error).foregroundStyle(.red).font(.callout).padding(.horizontal, Metrics.margin) }
+
+                if !trailers.isEmpty {
+                    Shelf(title: "Bandes-annonces") {
+                        ForEach(trailers, id: \.watch) { TrailerCard(name: $0.name, thumbnail: $0.thumbnail, url: $0.watch) }
+                    }
+                }
+                if !similar.isEmpty { Shelf(title: "Similaires") { ForEach(similar) { SeerrCard(media: $0) } } }
+                if !recommended.isEmpty { Shelf(title: "Plus à découvrir") { ForEach(recommended) { SeerrCard(media: $0) } } }
+                if let cast = shown.credits?.cast, !cast.isEmpty {
+                    Shelf(title: "Distribution et équipe technique") {
+                        ForEach(cast.prefix(25), id: \.id) { CastCard(name: $0.name, role: $0.character, photo: $0.photo) }
+                    }
+                }
+                ProvidersList(providers: shown.streamingProviders)
+                AboutShelf(title: shown.displayTitle, genres: (shown.genres ?? []).map(\.name), overview: shown.overview, ratings: ratings)
+                TagChips(tags: (shown.keywords ?? []).map(\.name))
+                InfoList(rows: info)
+            }
+            .padding(.bottom, Metrics.margin)
         }
         .fullBleed()
-        .task {
-            details = try? await seerr?.details(media)
-            chosen = Set(shown.requestableSeasons.map(\.seasonNumber))
+        #if !os(tvOS)
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .toolbar {
+            if let link = URL(string: "https://www.themoviedb.org/\(shown.kind)/\(shown.id)") {
+                ShareLink(item: link, subject: Text(shown.displayTitle))
+            }
         }
+        #endif
+        .task {
+            guard let seerr else { return }
+            details = try? await seerr.details(media)
+            chosen = Set(shown.requestableSeasons.map(\.seasonNumber))
+            async let similar = try? seerr.related(shown, "similar")
+            async let recommended = try? seerr.related(shown, "recommendations")
+            async let scores = seerr.ratings(shown)
+            (self.similar, self.recommended, self.scores) = await (similar ?? [], recommended ?? [], scores)
+        }
+    }
+
+    /// « 2026 • 2 h 1 » pour un film, « 2024 • 3 saisons » pour une série.
+    private var facts: [String] {
+        let minutes = shown.runtime ?? shown.episodeRunTime?.first
+        return [
+            shown.year,
+            shown.kind == "tv" ? shown.numberOfSeasons.map { $0 > 1 ? "\($0) saisons" : "1 saison" } : nil,
+            minutes.flatMap { $0 > 0 ? (Double($0) * 60).duration : nil },
+        ].compactMap(\.self)
+    }
+
+    /// TMDB, Rotten Tomatoes (critiques et public) et IMDb, quand on les a.
+    private var ratings: [Rating] {
+        [
+            shown.voteAverage.flatMap { $0 > 0 ? Rating(source: "TMDB", value: "\(Int($0 * 10)) %", color: Color(hex: 0x90CEA1)) : nil },
+            scores?.rt?.criticsScore.map { Rating(source: "Critiques", value: "\($0) %", color: Color(hex: 0xFA6E59)) },
+            scores?.rt?.audienceScore.map { Rating(source: "Public", value: "\($0) %", color: Color(hex: 0xFFB238)) },
+            scores?.imdb?.criticsScore.map { Rating(source: "IMDb", value: $0.formatted(.number.precision(.fractionLength(1))), color: Color(hex: 0xF5C518)) },
+        ].compactMap(\.self)
+    }
+
+    private var info: [(label: String, value: String)] {
+        let companies = (shown.kind == "tv" ? shown.networks : shown.productionCompanies) ?? []
+        let original = shown.originalTitle ?? shown.originalName
+        return [
+            companies.isEmpty ? nil : (shown.kind == "tv" ? "Chaîne" : "Studio", companies.prefix(3).map(\.name).joined(separator: ", ")),
+            (shown.releaseDate ?? shown.firstAirDate)?.longDate.map { (shown.kind == "tv" ? "Première diffusion" : "Date de sortie", $0) },
+            shown.certification.map { ("Évaluation de l'âge", $0) },
+            original.flatMap { $0 != shown.displayTitle ? ("Titre original", $0) : nil },
+            shown.credits?.crew?.first { $0.job == "Director" }.map { ("Réalisation", $0.name) },
+        ].compactMap(\.self)
     }
 
     /// Les saisons à demander, toutes cochées au départ.
@@ -530,8 +586,10 @@ struct SeerrDetailView: View {
                         Label(season.name ?? "Saison \(season.seasonNumber)", systemImage: on ? "checkmark.circle.fill" : "circle")
                     }
                     .buttonStyle(.glass)
+                    .glassLabel()
                 }
             }
+            .padding(.horizontal, Metrics.margin)
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()

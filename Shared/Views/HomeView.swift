@@ -38,6 +38,7 @@ struct HomeView: View {
                 .labelStyle(.iconOnly)
                 .font(.title2)
                 .buttonStyle(.glass)
+                .glassLabel()
                 .padding(.horizontal, Metrics.margin)
         }
         .sheet(isPresented: $settings) {
@@ -129,6 +130,7 @@ struct HeroPage: View {
                         PlayButton(item: item)
                         Button("Infos", systemImage: "info.circle") { open(item) }
                             .buttonStyle(.glass)
+                            .glassLabel()
                     }
                 }
                 .padding(Metrics.margin)
@@ -148,20 +150,34 @@ struct PlayButton: View {
     let item: Item
     var audio: Int?
     var subtitle: Int?
+    /// Beige sur l'accueil ; en verre sombre sur une fiche, comme ses voisins.
+    var prominent = true
     @Environment(\.jellyfin) private var jellyfin
     @State private var next: Item?
 
     private var target: Item? { item.type == "Series" || item.type == "Season" ? next : item }
 
     var body: some View {
+        if prominent {
+            button
+                .buttonStyle(.glassProminent)
+                // Le beige du faisceau ne se lit qu'avec un texte sombre.
+                .foregroundStyle(Color.brandContent)
+        } else {
+            button
+                .font(.headline)
+                .buttonStyle(.glass)
+                .glassLabel()
+                .controlSize(.large)
+        }
+    }
+
+    private var button: some View {
         Button {
             if let target { PlayerController.play(target, with: jellyfin, audio: audio, subtitle: subtitle) }
         } label: {
-            Label(label, systemImage: "play.fill").frame(minWidth: 120)
+            Label(label, systemImage: "play.fill").frame(minWidth: prominent ? 120 : 170, minHeight: prominent ? nil : 34)
         }
-        .buttonStyle(.glassProminent)
-        // Le beige du faisceau ne se lit qu'avec un texte sombre.
-        .foregroundStyle(Color.brandContent)
         .disabled(target == nil)
         .task(id: item.id) { await findNext() }
         .reloadOnPlayback { await findNext() }

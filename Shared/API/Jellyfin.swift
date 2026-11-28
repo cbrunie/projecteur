@@ -101,7 +101,7 @@ struct Jellyfin {
     // MARK: Bibliothèque
 
     static let listFields = "Overview,PrimaryImageAspectRatio,ParentId"
-    static let detailFields = "Overview,Genres,People,Taglines,MediaStreams,MediaSources,ChildCount"
+    static let detailFields = "Overview,Genres,People,Taglines,MediaStreams,MediaSources,ChildCount,RemoteTrailers,Studios,Tags,ProviderIds,PremiereDate,CriticRating,OriginalTitle"
 
     func resume() async throws -> [Item] {
         try await list("UserItems/Resume", ["userId": userId, "mediaTypes": "Video", "limit": "20", "fields": Self.listFields])
@@ -261,6 +261,23 @@ struct Item: Codable, Identifiable, Hashable {
     var people: [Person]?
     var mediaStreams: [MediaStream]?
     var mediaSources: [MediaSource]?
+    /// Sur la fiche seulement (`detailFields`).
+    var remoteTrailers: [Trailer]?
+    var studios: [Studio]?
+    var tags: [String]?
+    /// La note des critiques (Rotten Tomatoes), en pourcentage.
+    var criticRating: Double?
+    var premiereDate: String?
+    var originalTitle: String?
+
+    struct Trailer: Codable, Hashable {
+        let url: String?
+        let name: String?
+    }
+
+    struct Studio: Codable, Hashable {
+        let name: String?
+    }
 
     var title: String { name ?? "" }
     var isFolder: Bool { ["Series", "Season", "BoxSet", "Folder", "CollectionFolder", "Person"].contains(type ?? "") }
