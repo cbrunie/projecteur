@@ -90,6 +90,12 @@ struct TVRoot: View {
     /// ramène à sa première page, comme l'app TV.
     @State private var paths: [String: NavigationPath] = [:]
 
+    /// Qui regarde : « cbrunie », ou « cbrunie + cchouery » ensemble.
+    private var header: String {
+        let names = ([session.current] + session.companions.map(Optional.some)).compactMap { $0?.userName }
+        return names.isEmpty ? "Profils" : names.joined(separator: " + ")
+    }
+
     private var selection: Binding<String> {
         Binding(get: { page }) { new in
             if new == page {
@@ -110,7 +116,7 @@ struct TVRoot: View {
     var body: some View {
         TabView(selection: selection) {
             // En tête, comme JellyTV : qui regarde. Les réglages du compte sont au pied, derrière l'engrenage.
-            Tab(session.userName.isEmpty ? "Profils" : session.userName, systemImage: "person.crop.circle", value: "profiles") {
+            Tab(header, systemImage: session.companions.isEmpty ? "person.crop.circle" : "person.2.fill", value: "profiles") {
                 ProfilePicker { page = "home" }
             }
             Tab(value: "search", role: .search) { Browser(path: path("search")) { SearchView() } }
@@ -141,28 +147,74 @@ struct TVRoot: View {
 }
 
 /// Qui regarde ? Les comptes enregistrés, en médaillons ; en choisir un ouvre son accueil.
+/// « Ensemble », à part après un trait : on coche plusieurs comptes, la lecture compte pour tous.
 struct ProfilePicker: View {
     let done: () -> Void
     @Environment(Session.self) private var session
+    @State private var together = false
+    @State private var picked: [Account] = []
 
     var body: some View {
         VStack(spacing: 60) {
-            Text("Qui regarde ?").font(.display(46, relativeTo: .largeTitle))
-            HStack(spacing: 60) {
+            VStack(spacing: 12) {
+                Text(together ? "Qui regarde ensemble ?" : "Qui regarde ?").font(.display(46, relativeTo: .largeTitle))
+                if together {
+                    Text("Cochez les profils : la progression et le « vu » iront à chacun.").foregroundStyle(.secondary)
+                }
+            }
+            HStack(alignment: .top, spacing: 60) {
                 ForEach(session.accounts) { account in
-                    Button {
-                        TVRoot.chosen = true
-                        done()
-                        if account != session.current { session.use(account) }
-                    } label: {
+                    Button { together ? toggle(account) : solo(account) } label: {
                         ProfileBubble(name: account.userName, avatar: account.avatar)
+                            .overlay(alignment: .topTrailing) {
+                                if together {
+                                    Image(systemName: picked.contains(account) ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 44)).symbolRenderingMode(.palette)
+                                        .foregroundStyle(Color.brandContent, Color.brand)
+                                        .background(Circle().fill(Color.base100).padding(4))
+                                }
+                            }
                     }
                     .buttonStyle(.bubble)
+                }
+                if session.accounts.count > 1, !together {
+                    // Un trait : « Ensemble » n'est pas un compte.
+                    Rectangle().fill(.white.opacity(0.2)).frame(width: 2, height: 180)
+                    Button { together = true; picked = session.current.map { [$0] } ?? [] } label: {
+                        ProfileBubble(name: "Ensemble", symbol: "person.2.fill", highlight: true)
+                    }
+                    .buttonStyle(.bubble)
+                }
+            }
+            if together {
+                HStack(spacing: 30) {
+                    Button("Annuler") { together = false; picked = [] }
+                    Button("Regarder ensemble", systemImage: "person.2.fill") { watchTogether() }
+                        .disabled(picked.count < 2)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .pageBackground()
+    }
+
+    private func toggle(_ account: Account) {
+        if let index = picked.firstIndex(of: account) { picked.remove(at: index) } else { picked.append(account) }
+    }
+
+    private func solo(_ account: Account) {
+        TVRoot.chosen = true
+        done()
+        if account != session.current { session.use(account) } else { session.companions = [] }
+    }
+
+    /// Le premier coché mène (sa bibliothèque, ses demandes) ; les autres le suivent.
+    private func watchTogether() {
+        guard let lead = picked.first else { return }
+        TVRoot.chosen = true
+        done()
+        if lead != session.current { session.use(lead) }
+        session.companions = Array(picked.dropFirst())
     }
 }
 #endif

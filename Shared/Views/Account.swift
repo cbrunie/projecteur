@@ -384,8 +384,8 @@ struct SettingsView: View {
                 HStack(alignment: .top, spacing: Metrics.wide ? 60 : 28) {
                     ForEach(session.accounts) { account in
                         Button { chosen = account } label: {
-                            ProfileBubble(name: account.userName, avatar: account.avatar,
-                                          caption: session.hasSeerr(account) ? "Seerr" : nil, current: account == session.current)
+                            ProfileBubble(name: account.userName, caption: session.hasSeerr(account) ? "Seerr" : nil,
+                                          current: account == session.current) { AccountFace(account: account) }
                         }
                         .buttonStyle(.bubble)
                     }
@@ -445,54 +445,6 @@ extension Account {
     }
 }
 
-/// Un compte en médaillon : sa photo (ou son initiale, ou un symbole), son nom dessous. Sous le focus
-/// de l'Apple TV, il grandit et s'entoure de blanc, comme JellyTV.
-struct ProfileBubble: View {
-    let name: String
-    var avatar: URL? = nil
-    var symbol: String? = nil
-    var caption: String? = nil
-    var current = false
-    @Environment(\.isFocused) private var focused
-
-    private var side: CGFloat { Metrics.wide ? 180 : 84 }
-
-    var body: some View {
-        VStack(spacing: Metrics.wide ? 20 : 8) {
-            Group {
-                if let symbol {
-                    Image(systemName: symbol).font(.system(size: side * 0.35, weight: .medium)).foregroundStyle(.secondary)
-                } else {
-                    LogoImage(url: avatar, maxPixels: 300) {
-                        Text(String(name.prefix(1)).uppercased()).font(.system(size: side * 0.36, weight: .semibold))
-                    }
-                    .scaledToFill()
-                }
-            }
-            .frame(width: side, height: side)
-            .background(Color.base300)
-            .clipShape(.circle)
-            .overlay { Circle().strokeBorder(focused ? .white : current ? Color.brand : .clear, lineWidth: focused || current ? 5 : 0) }
-            .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 20, y: 10)
-            .scaleEffect(focused ? 1.12 : 1)
-            VStack(spacing: 2) {
-                Text(name).foregroundStyle(focused || current ? .primary : .secondary).lineLimit(1)
-                if let caption { Text(caption).font(.caption).foregroundStyle(.secondary) }
-            }
-        }
-        .frame(width: side + 20)
-        .animation(.easeOut(duration: 0.15), value: focused)
-    }
-}
-
-/// Sans plateau carré : le médaillon porte lui-même son focus.
-struct BubbleButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label.contentShape(.rect) }
-}
-
-extension ButtonStyle where Self == BubbleButtonStyle {
-    static var bubble: BubbleButtonStyle { BubbleButtonStyle() }
-}
 
 /// Le faisceau de l'icône : un halo de lumière chaude qui part du coin haut gauche et traverse
 /// l'écran. Il vacille un peu, comme une lampe de projection ; immobile avec « Réduire les animations ».
@@ -524,5 +476,17 @@ struct ProjectorBeam: View {
             .blur(radius: 10)
             .opacity(flicker)
         }
+    }
+}
+
+/// La photo d'un compte dans son médaillon de Coulisse, ou son initiale.
+struct AccountFace: View {
+    let account: Account
+
+    var body: some View {
+        LogoImage(url: account.avatar, maxPixels: 300) {
+            Text(String(account.userName.prefix(1)).uppercased()).font(.system(size: Screen.isWide ? 65 : 30, weight: .semibold))
+        }
+        .scaledToFill()
     }
 }
