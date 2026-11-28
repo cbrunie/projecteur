@@ -180,15 +180,16 @@ struct LibraryView: View {
                         }
                     } header: {
                         Text("Genres").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
-                            .padding(.top, 28).padding(.bottom, 6)
+                            .padding(.top, 20).padding(.bottom, 18).padding(.leading, -11)
                     }
                 }
             }
-            // Le plateau de la ligne choisie sous le bord gauche de l'onglet, comme l'app TV.
-            // (la liste de tvOS garde sa marge : mesurée, 26 pt de trop).
-            .padding(.leading, -26)
-            .padding(.top, 24)
-            .frame(width: 400)
+            // Mesuré sur l'app TV : les icônes sous celle de l'onglet, une liste de 320 pt, la première
+            // ligne à la hauteur des affiches ; le plateau soulevé déborde sans être coupé.
+            .scrollClipDisabled()
+            .frame(width: 330)
+            .padding(.leading, -30)
+            .padding(.top, 40)
             ScrollView {
                 if !loaded { SkeletonGrid(count: 24).padding(.vertical) }
                 PosterGrid(items: items, size: 160).padding(.vertical)
@@ -208,7 +209,7 @@ struct LibraryView: View {
     #if os(tvOS)
     /// Une ligne de la liste, comme l'app TV : l'icône dans un rond, le texte à la taille d'un menu.
     private func row(_ title: String, _ symbol: String, @ViewBuilder trailing: () -> some View) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 17) {
             Image(systemName: symbol).font(.system(size: 20, weight: .medium))
                 .frame(width: 42, height: 42)
                 .background(.white.opacity(0.14), in: .circle)
@@ -216,6 +217,8 @@ struct LibraryView: View {
             Spacer(minLength: 0)
             trailing()
         }
+        // tvOS ignore `listRowInsets` : l'icône rejoint celle de l'onglet (mesuré, 11 pt).
+        .padding(.leading, -11)
     }
 
     /// Une icône par genre (noms de Jellyfin en français et en anglais) ; les masques sinon.
