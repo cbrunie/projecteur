@@ -126,6 +126,7 @@ struct FollowingView: View {
                 if items?.isEmpty == true {
                     ContentUnavailableView("Rien de suivi", systemImage: "heart",
                                            description: Text("Suivez une série ou un film depuis sa fiche (« ••• », Suivre) pour le retrouver ici."))
+                        .frame(maxWidth: .infinity)
                         .padding(.top, 120)
                 }
             }
