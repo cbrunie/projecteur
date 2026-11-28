@@ -116,10 +116,12 @@ struct ItemCard: View {
     let item: Item
     var style = CardStyle.poster
     var play = false
+    /// Une largeur plus petite qu'à l'ordinaire (la bibliothèque de l'Apple TV, à côté de sa liste).
+    var size: CGFloat? = nil
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
 
-    private var width: CGFloat { style == .poster ? Metrics.poster : Metrics.landscape }
+    private var width: CGFloat { size ?? (style == .poster ? Metrics.poster : Metrics.landscape) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.cardLift + 8) {
@@ -248,12 +250,13 @@ struct ItemShelf: View {
 /// Une grille d'affiches.
 struct PosterGrid: View {
     let items: [Item]
+    var size = Metrics.poster
 
     static let columns = [GridItem(.adaptive(minimum: Metrics.poster), spacing: Metrics.spacing, alignment: .top)]
 
     var body: some View {
-        LazyVGrid(columns: Self.columns, spacing: Metrics.spacing * 1.5) {
-            ForEach(items) { ItemCard(item: $0) }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: size), spacing: Metrics.spacing, alignment: .top)], spacing: Metrics.spacing * 1.5) {
+            ForEach(items) { ItemCard(item: $0, size: size) }
         }
         .padding(.horizontal, Metrics.margin)
     }

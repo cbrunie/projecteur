@@ -154,38 +154,41 @@ struct LibraryView: View {
 
     @ViewBuilder private var content: some View {
         #if os(tvOS)
-        // Comme la bibliothèque de l'app TV : les tris et les genres en liste à gauche, la grille à droite.
-        HStack(alignment: .top, spacing: 40) {
+        // Comme la bibliothèque de l'app TV : les tris et les genres en liste étroite à gauche, sous
+        // l'onglet, et la grille de petites affiches sur tout le reste.
+        HStack(alignment: .top, spacing: 0) {
             List {
                 Section {
                     ForEach(Sort.allCases, id: \.self) { option in
                         Button { genre = nil; choose(option) } label: {
-                            HStack {
-                                row(option.label, option.symbol)
+                            row(option.label, option.symbol) {
                                 if genre == nil, sort == option {
-                                    Image(systemName: ascending ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
+                                    Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
                     }
                 }
                 if !genres.isEmpty {
-                    Section("Genres") {
+                    Section {
                         ForEach(genres, id: \.self) { name in
                             Button { genre = name } label: {
-                                HStack {
-                                    row(name, "theatermasks")
-                                    if genre == name { Image(systemName: "checkmark").foregroundStyle(.secondary) }
+                                row(name, Self.symbol(genre: name)) {
+                                    if genre == name { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
                                 }
                             }
                         }
+                    } header: {
+                        Text("Genres").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
                 }
             }
-            .frame(width: 460)
-            grid
+            .frame(width: 400)
+            ScrollView {
+                if !loaded { SkeletonGrid(count: 24).padding(.vertical) }
+                PosterGrid(items: items, size: 180).padding(.vertical)
+            }
         }
-        .padding(.leading, Metrics.margin)
         #else
         if sort == .name, ascending, !sections.isEmpty {
             // La grille par lettre de Coulisse, celle des albums de Platine, avec sa réglette.
@@ -198,12 +201,43 @@ struct LibraryView: View {
     }
 
     #if os(tvOS)
-    /// Une ligne de la liste : l'icône dans une colonne fixe, le texte aligné dessous.
-    private func row(_ title: String, _ symbol: String) -> some View {
-        HStack(spacing: 18) {
-            Image(systemName: symbol).font(.callout).frame(width: 34)
-            Text(title).lineLimit(1)
+    /// Une ligne de la liste, comme l'app TV : l'icône dans un rond, le texte à la taille d'un menu.
+    private func row(_ title: String, _ symbol: String, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: symbol).font(.system(size: 20, weight: .medium))
+                .frame(width: 42, height: 42)
+                .background(.white.opacity(0.14), in: .circle)
+            Text(title).font(.system(size: 26, weight: .medium)).lineLimit(1)
             Spacer(minLength: 0)
+            trailing()
+        }
+    }
+
+    /// Une icône par genre (noms de Jellyfin en français et en anglais) ; les masques sinon.
+    static func symbol(genre: String) -> String {
+        switch genre.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) {
+        case "action": "flame"
+        case "aventure", "adventure", "action & adventure": "map"
+        case "animation": "paintpalette"
+        case "comedie", "comedy": "face.smiling"
+        case "crime": "magnifyingglass"
+        case "documentaire", "documentary": "video"
+        case "drame", "drama": "theatermasks"
+        case "familial", "family", "kids": "figure.2.and.child.holdinghands"
+        case "fantastique", "fantasy", "sci-fi & fantasy": "sparkles"
+        case "guerre", "war", "war & politics": "shield"
+        case "histoire", "history": "building.columns"
+        case "horreur", "horror": "eye"
+        case "musique", "music", "musical": "music.note"
+        case "mystere", "mystery": "questionmark.circle"
+        case "romance": "heart"
+        case "science-fiction", "science fiction": "atom"
+        case "thriller", "suspense": "bolt"
+        case "telefilm", "tv movie": "tv"
+        case "western": "sun.dust"
+        case "reality", "telerealite": "person.2"
+        case "news", "talk": "mic"
+        default: "film"
         }
     }
     #endif
