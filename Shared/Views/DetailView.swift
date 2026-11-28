@@ -40,6 +40,7 @@ struct DetailView: View {
                 trailers
                 ItemShelf(title: "Similaires", items: similar)
                 cast
+                crewShelf
                 if shown.type == "Movie" || isSeries || shown.type == "Episode" {
                     AboutShelf(title: shown.title, genres: shown.genres ?? [], overview: shown.overview, score: score)
                 }
@@ -163,6 +164,21 @@ struct DetailView: View {
         }
     }
 
+    /// Réalisation et scénario, comme la distribution : la photo, le nom, et un toucher ouvre sa page.
+    @ViewBuilder private var crewShelf: some View {
+        let crew = (shown.people ?? []).filter { $0.type == "Director" || $0.type == "Writer" }
+        if !crew.isEmpty {
+            Shelf(title: "Réalisation et scénario") {
+                ForEach(Array(crew.prefix(12).enumerated()), id: \.offset) { _, person in
+                    CastCard(name: person.name ?? "", role: Self.job(person.type),
+                             photo: jellyfin.image(person.id, width: 300)) {
+                        open(Item(id: person.id, name: person.name, type: "Person"))
+                    }
+                }
+            }
+        }
+    }
+
     private static func job(_ type: String?) -> String? {
         switch type {
         case "Director": "Réalisation"
@@ -181,8 +197,6 @@ struct DetailView: View {
             shown.officialRating.map { ("Évaluation de l'âge", $0) },
             shown.runtime > 0 && !isSeries ? ("Durée", shown.runtime.duration) : nil,
             shown.originalTitle.flatMap { $0 != shown.title ? ("Titre original", $0) : nil },
-            crew("Director", "Réalisation"),
-            crew("Writer", "Scénario"),
             crew("Producer", "Production"),
             crew("Composer", "Musique"),
         ].compactMap(\.self)

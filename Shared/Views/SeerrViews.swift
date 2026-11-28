@@ -385,6 +385,14 @@ struct SeerrDetailView: View {
                         ForEach(cast.prefix(25), id: \.id) { CastCard(name: $0.name, role: $0.character, photo: $0.photo) }
                     }
                 }
+                let crew = (shown.credits?.crew ?? []).filter { ["Director", "Screenplay", "Writer"].contains($0.job ?? "") }
+                if !crew.isEmpty {
+                    Shelf(title: "Réalisation et scénario") {
+                        ForEach(Array(crew.prefix(12).enumerated()), id: \.offset) { _, member in
+                            CastCard(name: member.name, role: member.job == "Director" ? "Réalisation" : "Scénario", photo: member.photo)
+                        }
+                    }
+                }
                 ProvidersList(providers: shown.streamingProviders)
                 AboutShelf(title: shown.displayTitle, genres: (shown.genres ?? []).map(\.name), overview: shown.overview, score: score, votes: shown.voteCount)
                 TagChips(tags: (shown.keywords ?? []).map(\.name))
@@ -445,7 +453,6 @@ struct SeerrDetailView: View {
             (shown.releaseDate ?? shown.firstAirDate)?.longDate.map { (shown.kind == "tv" ? "Première diffusion" : "Date de sortie", $0) },
             shown.certification.map { ("Évaluation de l'âge", $0) },
             original.flatMap { $0 != shown.displayTitle ? ("Titre original", $0) : nil },
-            shown.credits?.crew?.first { $0.job == "Director" }.map { ("Réalisation", $0.name) },
         ].compactMap(\.self)
     }
 
