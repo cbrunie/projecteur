@@ -157,6 +157,9 @@ nonisolated final class DemoServer: URLProtocol {
             return json(["Items": []])
         case (_, "UserPlayedItems", let id, ""):
             return encode(update(id, cascade: true) { $0.played = method == "POST"; $0.playbackPositionTicks = 0 })
+        case ("POST", "UserItems", let id, "UserData"):
+            let ticks = (body["PlaybackPositionTicks"] as? NSNumber)?.int64Value ?? 0
+            return encode(update(id) { $0.playbackPositionTicks = ticks })
         case (_, "UserFavoriteItems", let id, ""):
             return encode(update(id) { $0.isFavorite = method == "POST" })
         case ("POST", "Sessions", "Playing", let event) where event == "Progress" || event == "Stopped":

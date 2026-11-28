@@ -365,6 +365,12 @@ final class PlayerController: PlayerBase {
 
     private func report(_ event: String, at seconds: Double) async {
         guard let session else { return }
+        // Ceux qui regardent ensemble : leur position, et « vu » passé 90 % à l'arrêt.
+        let ticks = (seconds.isFinite ? seconds : 0).ticks
+        let finished = event == "/Stopped" && item.runtime > 0 && seconds / item.runtime > 0.9
+        for other in Session.shared.companionClients {
+            if finished { try? await other.setPlayed(item.id, true) } else { await other.savePosition(item.id, ticks: ticks) }
+        }
         await jellyfin.report(event, [
             "ItemId": item.id,
             "MediaSourceId": session.source.id,

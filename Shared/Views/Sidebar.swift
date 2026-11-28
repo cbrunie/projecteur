@@ -165,13 +165,19 @@ struct ProfilePicker: View {
             HStack(alignment: .top, spacing: 60) {
                 ForEach(session.accounts) { account in
                     Button { together ? toggle(account) : solo(account) } label: {
-                        ProfileBubble(name: account.userName, avatar: account.avatar)
+                        ProfileBubble(name: account.userName) { AccountFace(account: account) }
                             .overlay(alignment: .topTrailing) {
                                 if together {
-                                    Image(systemName: picked.contains(account) ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 44)).symbolRenderingMode(.palette)
-                                        .foregroundStyle(Color.brandContent, Color.brand)
-                                        .background(Circle().fill(Color.base100).padding(4))
+                                    Group {
+                                        if picked.contains(account) {
+                                            Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
+                                                .foregroundStyle(Color.brandContent, Color.brand)
+                                        } else {
+                                            Image(systemName: "circle").foregroundStyle(.white.opacity(0.8))
+                                        }
+                                    }
+                                    .font(.system(size: 44))
+                                    .background(Circle().fill(Color.base100).padding(4))
                                 }
                             }
                     }
@@ -181,7 +187,13 @@ struct ProfilePicker: View {
                     // Un trait : « Ensemble » n'est pas un compte.
                     Rectangle().fill(.white.opacity(0.2)).frame(width: 2, height: 180)
                     Button { together = true; picked = session.current.map { [$0] } ?? [] } label: {
-                        ProfileBubble(name: "Ensemble", symbol: "person.2.fill", highlight: true)
+                        // Pas un compte : plein de la couleur de l'app, deux silhouettes, une légende.
+                        ProfileBubble(name: "Ensemble", caption: "Plusieurs profils") {
+                            ZStack {
+                                Rectangle().fill(Color.brand.gradient)
+                                Image(systemName: "person.2.fill").font(.system(size: 64, weight: .medium)).foregroundStyle(Color.brandContent)
+                            }
+                        }
                     }
                     .buttonStyle(.bubble)
                 }

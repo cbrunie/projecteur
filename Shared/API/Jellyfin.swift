@@ -246,6 +246,12 @@ nonisolated struct Jellyfin {
         return try await post("Items/\(item.id)/PlaybackInfo", ["userId": userId], body: body)
     }
 
+    /// La position de lecture d'un titre pour ce compte, sans session de lecture : un compte qui
+    /// regarde avec celui qui joue (« Ensemble » sur Apple TV).
+    func savePosition(_ id: String, ticks: Int64) async {
+        _ = try? await data("POST", "UserItems/\(id)/UserData", ["userId": userId], body: ["PlaybackPositionTicks": ticks])
+    }
+
     func report(_ event: String, _ body: sending [String: Any]) async {
         _ = try? await data("POST", "Sessions/Playing" + event, body: body)
     }

@@ -23,6 +23,17 @@ final class Session {
     private(set) var current: Account?
     private(set) var jellyfin: Jellyfin?
     private(set) var seerr: Seerr?
+    /// Les comptes qui regardent avec le compte en cours (« Ensemble », Apple TV) : la lecture
+    /// enregistre aussi leur progression et leur « vu ». Le temps d'une séance, jamais gardé.
+    var companions: [Account] = []
+
+    /// Leurs clients Jellyfin, chacun avec son jeton.
+    var companionClients: [Jellyfin] {
+        companions.compactMap { account in
+            guard let url = URL(string: account.server), let token = Keychain.token(for: account.id) else { return nil }
+            return Jellyfin(server: url, token: token, userId: account.userId)
+        }
+    }
     /// Le champ Serveur de l'écran de connexion.
     /// Les serveurs, les mêmes pour tous les comptes (Comptes › Serveurs).
     var server = UserDefaults.standard.string(forKey: "server") ?? "http://" {
@@ -71,6 +82,7 @@ final class Session {
         let token = Keychain.token(for: account.id)
         #endif
         guard let url = URL(string: account.server), let token else { return }
+        companions = []
         current = account
         jellyfin = Jellyfin(server: url, token: token, userId: account.userId)
         UserDefaults.standard.set(account.id, forKey: "currentAccount")
