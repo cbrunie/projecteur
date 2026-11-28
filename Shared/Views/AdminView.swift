@@ -12,6 +12,10 @@ struct AdminView: View {
     @State private var restarting = false
     @State private var confirmsRestart = false
     @State private var message: String?
+    #if DEBUG
+    /// `-debugAdminGeneral YES` : la page Général ouverte, pour les captures.
+    @State private var debugGeneral = UserDefaults.standard.bool(forKey: "debugAdminGeneral")
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -80,11 +84,14 @@ struct AdminView: View {
                 Text(message ?? "")
             }
             .diskFirstTask { if let found = try? await jellyfin.systemInfo() { info = found } }
+            #if DEBUG
+            .navigationDestination(isPresented: $debugGeneral) { ServerSettingsView().pushedListBackground() }
+            #endif
         }
     }
 
     private func link(_ title: String, _ symbol: String, _ color: Color, @ViewBuilder destination: @escaping () -> some View) -> some View {
-        NavigationLink { destination().pageBackground() } label: { row(title, symbol, color) }
+        NavigationLink { destination().pushedListBackground() } label: { row(title, symbol, color) }
     }
 
     private func row(_ title: String, _ symbol: String, _ color: Color) -> some View {

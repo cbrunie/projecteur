@@ -312,7 +312,7 @@ struct SeerrGridView: View {
                             }
                         }
                     } header: {
-                        SectionTitle("Genres").padding(.top, 20).padding(.bottom, 18).padding(.leading, -11)
+                        SectionTitle("Genres").padding(.top, 20).padding(.bottom, 6).padding(.leading, -11)
                     }
                 }
             }

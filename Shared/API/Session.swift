@@ -44,11 +44,15 @@ final class Session {
             use(account)
         }
         #endif
+        // Avant : une seule connexion Seerr, celle du compte en cours ; elle devient la sienne.
+        if UserDefaults.standard.bool(forKey: "seerrOn"), let id = UserDefaults.standard.string(forKey: "currentAccount") {
+            if let cookie = seerrCookie() { Keychain.set(cookie, for: Self.seerrKey(id)) }
+            UserDefaults.standard.removeObject(forKey: "seerrOn")
+        }
         if current == nil, let id = UserDefaults.standard.string(forKey: "currentAccount"),
            let account = accounts.first(where: { $0.id == id }) {
             use(account)
         }
-        if let url = URL(string: seerrServer), UserDefaults.standard.bool(forKey: "seerrOn") { seerr = Seerr(server: url) }
     }
 
     #if DEBUG
@@ -66,6 +70,7 @@ final class Session {
         jellyfin = Jellyfin(server: url, token: token, userId: account.userId)
         UserDefaults.standard.set(account.id, forKey: "currentAccount")
         Self.groupDefaults?.set(["server": account.server, "userId": account.userId, "account": account.id], forKey: "current")
+        restoreSeerr()
     }
 
     private func serverURL() throws -> URL {
@@ -116,6 +121,7 @@ final class Session {
             Self.groupDefaults?.removeObject(forKey: "current")
         }
         Keychain.set(nil, for: account.id)
+        Keychain.set(nil, for: Self.seerrKey(account.id))
         try? FileManager.default.removeItem(at: Jellyfin.responses)
         accounts.removeAll { $0 == account }
         saveAccounts()
@@ -126,22 +132,55 @@ final class Session {
         UserDefaults.standard.set(try? JSONEncoder().encode(accounts), forKey: "accounts")
     }
 
-    func connectSeerr(password: String) async throws {
+    // MARK: Seerr, un compte par utilisateur
+    // Seerr retient l'utilisateur par son cookie `connect.sid`. Chaque compte garde le sien dans le
+    // trousseau ; changer de compte remet le sien en place : les demandes sont à son nom.
+
+    private static func seerrKey(_ id: String) -> String { "seerr:" + id }
+
+    private var seerrURL: URL? {
         var text = seerrServer.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
-        guard let url = URL(string: text), url.host() != nil else { throw URLError(.badURL) }
-        let client = Seerr(server: url)
-        try await client.login(username: userName, password: password)
-        seerrServer = text
-        UserDefaults.standard.set(text, forKey: "seerr")
-        UserDefaults.standard.set(true, forKey: "seerrOn")
-        seerr = client
+        guard let url = URL(string: text), url.host() != nil else { return nil }
+        return url
     }
 
-    func disconnectSeerr() async {
-        await seerr?.logout()
-        UserDefaults.standard.set(false, forKey: "seerrOn")
-        seerr = nil
+    private func seerrCookie() -> String? {
+        seerrURL.flatMap { HTTPCookieStorage.shared.cookies(for: $0)?.first { $0.name == "connect.sid" }?.value }
+    }
+
+    private func clearSeerrCookies() {
+        guard let url = seerrURL else { return }
+        for cookie in HTTPCookieStorage.shared.cookies(for: url) ?? [] { HTTPCookieStorage.shared.deleteCookie(cookie) }
+    }
+
+    /// Le cookie du compte en cours, s'il en a un ; sinon pas de Seerr.
+    private func restoreSeerr() {
+        clearSeerrCookies()
+        guard let url = seerrURL, let current, let value = Keychain.token(for: Self.seerrKey(current.id)),
+              let cookie = HTTPCookie(properties: [.name: "connect.sid", .value: value, .domain: url.host() ?? "", .path: "/"])
+        else { return seerr = nil }
+        HTTPCookieStorage.shared.setCookie(cookie)
+        seerr = Seerr(server: url)
+    }
+
+    func hasSeerr(_ account: Account) -> Bool { Keychain.token(for: Self.seerrKey(account.id)) != nil }
+
+    /// Connecte Seerr pour un compte, avec son mot de passe Jellyfin, puis revient au compte en cours.
+    func connectSeerr(_ account: Account, password: String) async throws {
+        guard let url = seerrURL else { throw URLError(.badURL) }
+        clearSeerrCookies()
+        defer { restoreSeerr() }
+        try await Seerr(server: url).login(username: account.userName, password: password)
+        guard let cookie = seerrCookie() else { throw URLError(.userAuthenticationRequired) }
+        Keychain.set(cookie, for: Self.seerrKey(account.id))
+        UserDefaults.standard.set(url.absoluteString, forKey: "seerr")
+    }
+
+    func disconnectSeerr(_ account: Account) async {
+        if account == current { await seerr?.logout() }
+        Keychain.set(nil, for: Self.seerrKey(account.id))
+        restoreSeerr()
     }
 }
 

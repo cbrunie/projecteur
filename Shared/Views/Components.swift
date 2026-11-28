@@ -420,8 +420,9 @@ struct SectionTitle: View {
 
     var body: some View {
         #if os(tvOS)
-        // Un formulaire les mettrait en capitales.
+        // Un formulaire les mettrait en capitales ; détaché de la première ligne, comme l'app TV.
         Text(title).font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.6)).textCase(nil)
+            .padding(.bottom, 12)
         #else
         Text(title)
         #endif
@@ -489,5 +490,18 @@ struct EmptyState: View {
             #if os(tvOS)
             .focusable()
             #endif
+    }
+}
+
+extension View {
+    /// Le fond d'une liste ouverte depuis une autre page (les pages de l'admin). Sur Apple TV, sans
+    /// cacher la barre de navigation comme `pageBackground` : une liste poussée sous une barre cachée
+    /// se redessine sans fin (l'app gelait sur « Général », mesuré).
+    @ViewBuilder func pushedListBackground() -> some View {
+        #if os(tvOS)
+        background(LinearGradient(colors: [.base300, .base100], startPoint: .top, endPoint: .center).ignoresSafeArea())
+        #else
+        pageBackground()
+        #endif
     }
 }

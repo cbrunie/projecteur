@@ -138,49 +138,14 @@ struct ProfilePicker: View {
                         done()
                         if account != session.current { session.use(account) }
                     } label: {
-                        ProfileBubble(name: account.userName, avatar: avatar(account))
+                        ProfileBubble(name: account.userName, avatar: account.avatar)
                     }
-                    .buttonStyle(ProfileButtonStyle())
+                    .buttonStyle(.bubble)
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .pageBackground()
-    }
-
-    /// Sans plateau carré : le médaillon grandit et s'entoure de blanc, comme JellyTV.
-    private struct ProfileButtonStyle: ButtonStyle {
-        func makeBody(configuration: Configuration) -> some View { configuration.label }
-    }
-
-    private struct ProfileBubble: View {
-        let name: String
-        let avatar: URL?
-        @Environment(\.isFocused) private var focused
-
-        var body: some View {
-            VStack(spacing: 20) {
-                LogoImage(url: avatar, maxPixels: 300) {
-                    Text(String(name.prefix(1)).uppercased()).font(.system(size: 64, weight: .semibold))
-                }
-                .scaledToFill()
-                .frame(width: 180, height: 180)
-                .background(Color.base300)
-                .clipShape(.circle)
-                .overlay { Circle().strokeBorder(.white, lineWidth: focused ? 5 : 0) }
-                .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 20, y: 10)
-                .scaleEffect(focused ? 1.12 : 1)
-                Text(name).foregroundStyle(focused ? .primary : .secondary)
-            }
-            .animation(.easeOut(duration: 0.15), value: focused)
-        }
-    }
-
-    private func avatar(_ account: Account) -> URL? {
-        guard let server = URL(string: account.server) else { return nil }
-        var components = URLComponents(url: server.appending(path: "UserImage"), resolvingAgainstBaseURL: false)
-        components?.queryItems = [URLQueryItem(name: "userId", value: account.userId)]
-        return components?.url
     }
 }
 #endif

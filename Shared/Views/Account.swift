@@ -92,7 +92,7 @@ struct RootView: View {
                 .task { if let link = UserDefaults.standard.string(forKey: "openURL").flatMap(URL.init(string:)) { open(link, with: jellyfin) } }
                 .task {
                     if let password = UserDefaults.standard.string(forKey: "debugSeerrPassword") {
-                        try? await session.connectSeerr(password: password)
+                        if let current = session.current { try? await session.connectSeerr(current, password: password) }
                     }
                 }
                 #if !os(tvOS)
@@ -308,77 +308,63 @@ struct LoginView: View {
     }
 }
 
-/// Les réglages : les comptes et serveurs entre lesquels basculer, et Seerr.
+/// Les réglages : les comptes, en médaillons comme « Qui regarde ? », et « + » pour en ajouter un.
+/// Un compte touché : l'utiliser, connecter ou déconnecter son Seerr, le déconnecter.
 struct SettingsView: View {
     @Environment(Session.self) private var session
-    @State private var seerrPassword = ""
-    @State private var seerrError: String?
-    @State private var busy = false
     @State private var adding = false
+    @State private var chosen: Account?
+    @State private var seerrFor: Account?
 
     var body: some View {
-        @Bindable var session = session
-        Form {
-            Section(titled: "Comptes et serveurs") {
-                ForEach(session.accounts) { account in
-                    Button { session.use(account) } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(account.userName)
-                                Text(account.server).font(.caption).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 30) {
+                SectionTitle("Comptes")
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: Metrics.wide ? 60 : 28) {
+                        ForEach(session.accounts) { account in
+                            Button { chosen = account } label: {
+                                ProfileBubble(name: account.userName, avatar: account.avatar,
+                                              caption: session.hasSeerr(account) ? "Seerr" : nil,
+                                              current: account == session.current)
                             }
-                            Spacer()
-                            if account == session.current { Image(systemName: "checkmark") }
+                            .buttonStyle(.bubble)
                         }
-                    }
-                    .contextMenu {
-                        Button("Se déconnecter", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                            Task { await session.remove(account) }
+                        Button { adding = true } label: {
+                            ProfileBubble(name: "Ajouter", symbol: "plus")
                         }
+                        .buttonStyle(.bubble)
+                        .accessibilityLabel("Ajouter un compte ou un serveur")
                     }
-                    #if !os(tvOS)
-                    .swipeActions {
-                        Button("Se déconnecter", role: .destructive) { Task { await session.remove(account) } }
-                    }
-                    #endif
+                    .padding(.vertical, 30)
+                    .padding(.horizontal, Metrics.margin)
                 }
-                Button("Ajouter un compte ou un serveur", systemImage: "plus") { adding = true }
-                if let current = session.current {
-                    Button("Se déconnecter de \(current.userName)", role: .destructive) { Task { await session.remove(current) } }
-                }
+                .scrollClipDisabled()
+                .scrollIndicators(.never)
+                .padding(.horizontal, -Metrics.margin)
+                Text("Touchez un compte pour l'utiliser, connecter son Seerr (Jellyseerr ou Overseerr, avec son mot de passe Jellyfin : ses demandes sont à son nom) ou le déconnecter.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            .rowBackground()
-            Section {
-                if session.seerr != nil {
-                    LabeledContent("Serveur", value: session.seerrServer)
-                    Button("Déconnecter Seerr", role: .destructive) { Task { await session.disconnectSeerr() } }
-                } else {
-                    TextField("Adresse (http://192.168.1.10:5055)", text: $session.seerrServer)
-                        .textContentType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("Mot de passe Jellyfin", text: $seerrPassword)
-                    Button("Connecter Seerr") {
-                        Task {
-                            busy = true
-                            do { try await session.connectSeerr(password: seerrPassword); seerrPassword = "" }
-                            catch { seerrError = error.localizedDescription }
-                            busy = false
-                        }
-                    }
-                    .disabled(busy)
-                    if let seerrError { Text(seerrError).foregroundStyle(.red) }
-                }
-            } header: {
-                SectionTitle("Jellyseerr / Overseerr")
-            } footer: {
-                Text("Avec votre compte Jellyfin : vos demandes sont à votre nom.")
-            }
-            .rowBackground()
+            .padding(Metrics.margin)
         }
         #if !os(tvOS)
         .navigationTitle("Réglages")
         .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .confirmationDialog(chosen?.userName ?? "", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }),
+                            titleVisibility: .visible, presenting: chosen) { account in
+            if account != session.current { Button("Utiliser ce compte") { session.use(account) } }
+            if session.hasSeerr(account) {
+                Button("Déconnecter Seerr", role: .destructive) { Task { await session.disconnectSeerr(account) } }
+            } else {
+                Button("Connecter Seerr") { seerrFor = account }
+            }
+            Button("Se déconnecter", role: .destructive) { Task { await session.remove(account) } }
+        }
+        #if os(tvOS)
+        .fullScreenCover(item: $seerrFor) { account in SeerrLoginView(account: account) }
+        #else
+        .sheet(item: $seerrFor) { account in SeerrLoginView(account: account) }
         #endif
         #if os(tvOS)
         // Une feuille de tvOS prend la taille de son contenu : le formulaire, sans taille propre, s'y écrase.
@@ -391,6 +377,110 @@ struct SettingsView: View {
         .task { if UserDefaults.standard.bool(forKey: "debugAddAccount") { adding = true } }
         #endif
     }
+}
+
+/// Connecter Seerr pour un compte : l'adresse du serveur et le mot de passe Jellyfin du compte.
+struct SeerrLoginView: View {
+    let account: Account
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        @Bindable var session = session
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Adresse (http://192.168.1.10:5055)", text: $session.seerrServer)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Mot de passe Jellyfin de \(account.userName)", text: $password)
+                } header: {
+                    SectionTitle("Jellyseerr / Overseerr")
+                } footer: {
+                    if let error { Text(error).foregroundStyle(.red) }
+                }
+                .rowBackground()
+                Section {
+                    Button(busy ? "Connexion…" : "Connecter") {
+                        busy = true
+                        Task {
+                            do { try await session.connectSeerr(account, password: password); dismiss() }
+                            catch { self.error = error.localizedDescription }
+                            busy = false
+                        }
+                    }
+                    .disabled(busy || password.isEmpty)
+                }
+                .rowBackground()
+            }
+            .navigationTitle(account.userName)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+        }
+        .pageBackground()
+    }
+}
+
+extension Account {
+    /// La photo Jellyfin du compte.
+    var avatar: URL? {
+        guard let server = URL(string: server) else { return nil }
+        var components = URLComponents(url: server.appending(path: "UserImage"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "userId", value: userId)]
+        return components?.url
+    }
+}
+
+/// Un compte en médaillon : sa photo (ou son initiale, ou un symbole), son nom dessous. Sous le focus
+/// de l'Apple TV, il grandit et s'entoure de blanc, comme JellyTV.
+struct ProfileBubble: View {
+    let name: String
+    var avatar: URL? = nil
+    var symbol: String? = nil
+    var caption: String? = nil
+    var current = false
+    @Environment(\.isFocused) private var focused
+
+    private var side: CGFloat { Metrics.wide ? 180 : 84 }
+
+    var body: some View {
+        VStack(spacing: Metrics.wide ? 20 : 8) {
+            Group {
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: side * 0.35, weight: .medium)).foregroundStyle(.secondary)
+                } else {
+                    LogoImage(url: avatar, maxPixels: 300) {
+                        Text(String(name.prefix(1)).uppercased()).font(.system(size: side * 0.36, weight: .semibold))
+                    }
+                    .scaledToFill()
+                }
+            }
+            .frame(width: side, height: side)
+            .background(Color.base300)
+            .clipShape(.circle)
+            .overlay { Circle().strokeBorder(focused ? .white : current ? Color.brand : .clear, lineWidth: focused || current ? 5 : 0) }
+            .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 20, y: 10)
+            .scaleEffect(focused ? 1.12 : 1)
+            VStack(spacing: 2) {
+                Text(name).foregroundStyle(focused || current ? .primary : .secondary).lineLimit(1)
+                if let caption { Text(caption).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .frame(width: side + 20)
+        .animation(.easeOut(duration: 0.15), value: focused)
+    }
+}
+
+/// Sans plateau carré : le médaillon porte lui-même son focus.
+struct BubbleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.contentShape(.rect) }
+}
+
+extension ButtonStyle where Self == BubbleButtonStyle {
+    static var bubble: BubbleButtonStyle { BubbleButtonStyle() }
 }
 
 /// Le faisceau de l'icône : un halo de lumière chaude qui part du coin haut gauche et traverse
