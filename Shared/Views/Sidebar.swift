@@ -114,7 +114,10 @@ struct TVRoot: View {
                 }
                 Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
                 Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
-                // Le pied du Mac et de l'iPad, à la suite : hors d'une section, tvOS les remonterait en haut.
+            }
+            // Le pied du Mac et de l'iPad, détaché par une section sans titre : hors d'une section,
+            // tvOS les remonterait en haut.
+            TabSection("") {
                 Tab("Suivis", systemImage: "heart", value: "following") { Browser { FollowingView() } }
                 if seerr != nil {
                     Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
