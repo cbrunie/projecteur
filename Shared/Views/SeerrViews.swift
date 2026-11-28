@@ -89,7 +89,7 @@ struct DiscoverView: View {
             }
         }
         #endif
-        .navigationDestination(for: SeerrList.self) { SeerrGridView(list: $0).pageBackground() }
+        .navigationDestination(for: SeerrList.self) { SeerrGridView(list: $0).pageBackground().compactTitle(pushed: true) }
         .diskFirstTask { await load() }
         .refreshable { await load() }
     }
@@ -276,9 +276,6 @@ struct SeerrGridView: View {
             if loading { ProgressView().frame(maxWidth: .infinity).padding() }
         }
         .navigationTitle(list.title)
-        #if !os(tvOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
         .task { if media.isEmpty { await more() } }
     }
 

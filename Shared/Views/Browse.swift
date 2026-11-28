@@ -43,7 +43,7 @@ struct LibraryHome: View {
             #endif
         }
         .navigationDestination(for: LibraryRoute.self) { route in
-            LibraryView(type: route.type, title: route.type == "Movie" ? "Films" : "Séries").pageBackground()
+            LibraryView(type: route.type, title: route.type == "Movie" ? "Films" : "Séries").pageBackground().compactTitle(pushed: true)
         }
         .diskFirstTask { await load() }
         .refreshable { await load() }
@@ -142,8 +142,6 @@ struct LibraryView: View {
         }
         .navigationTitle(title)
         #if !os(tvOS)
-        // Le titre et le tri sur la même ligne : pas de grand titre qui mange une ligne de plus.
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu("Trier", systemImage: "arrow.up.arrow.down") {
                 Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }

@@ -51,11 +51,12 @@ struct Browser<Root: View>: View {
         NavigationStack(path: path) {
             root
                 .pageBackground()
+                .compactTitle()
                 .navigationDestination(for: Item.self) { DetailView(item: $0).pageBackground() }
                 .navigationDestination(for: SeerrMedia.self) { SeerrDetailView(media: $0).pageBackground() }
-                .navigationDestination(for: RequestsRoute.self) { _ in RequestsView().pageBackground() }
+                .navigationDestination(for: RequestsRoute.self) { _ in RequestsView().pageBackground().compactTitle(pushed: true) }
                 #if !os(tvOS)
-                .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground() }
+                .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground().compactTitle(pushed: true) }
                 #endif
         }
         .environment(\.openItem, OpenItem(path: path))
@@ -375,5 +376,19 @@ private struct TitleAfterHeader: ViewModifier {
                 scrolled = past
             }
             #endif
+    }
+}
+
+extension View {
+    /// Le grand titre à gauche, sur la même ligne que les boutons de la barre : pas une ligne de
+    /// boutons puis une ligne de titre. Une page qui choisit son propre mode (un en-tête) le garde.
+    /// `pushed` : une page ouverte depuis une autre. iOS ne pose pas de grand titre à côté du bouton
+    /// retour : son titre va au centre de la ligne des boutons.
+    @ViewBuilder func compactTitle(pushed: Bool = false) -> some View {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        toolbarTitleDisplayMode(pushed ? .inline : .inlineLarge)
+        #else
+        self
+        #endif
     }
 }
