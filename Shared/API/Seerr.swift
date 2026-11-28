@@ -60,6 +60,9 @@ nonisolated struct Seerr {
 
     func network(_ id: Int) async throws -> SeerrCompany { try await get("network/\(id)") }
 
+    /// Une personne de TMDB : son nom, sa photo, sa biographie.
+    func person(_ id: Int) async throws -> SeerrPerson { try await get("person/\(id)") }
+
     /// Tout ce qu'a fait une personne (identifiant TMDB), devant et derrière la caméra.
     func credits(person: Int) async throws -> [SeerrMedia] {
         let found: Credits = try await get("person/\(person)/combined_credits")
@@ -352,4 +355,13 @@ nonisolated struct SeerrRequest: Decodable, Identifiable {
         default: return .orange
         }
     }
+}
+
+/// Une personne de TMDB, ouverte depuis une fiche du catalogue.
+nonisolated struct SeerrPerson: Decodable, Hashable {
+    let id: Int
+    let name: String
+    let biography: String?
+    let profilePath: String?
+    var photo: URL? { profilePath.flatMap { URL(string: "https://image.tmdb.org/t/p/h632" + $0) } }
 }

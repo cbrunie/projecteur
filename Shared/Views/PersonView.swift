@@ -2,8 +2,17 @@ import SwiftUI
 
 /// Un acteur ou un réalisateur, comme dans JellyTV : sa photo en grand, son nom, sa biographie
 /// (« PLUS » pour tout lire), puis ses films et ses séries dans la bibliothèque.
+/// Une personne à ouvrir sans fiche Jellyfin : celle d'un titre du catalogue, par son identifiant TMDB.
+struct PersonRoute: Hashable {
+    let tmdb: Int
+    let name: String
+}
+
 struct PersonView: View {
-    let person: Item
+    /// Dans Jellyfin ; nil pour une personne venue du catalogue, qu'on ne connaît que par TMDB.
+    let person: Item?
+    var tmdb: Int? = nil
+    var name = ""
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.seerr) private var seerr
     /// Toute sa filmographie, par Seerr : ce qu'on a porte la coche verte.
@@ -12,23 +21,29 @@ struct PersonView: View {
     @State private var movies: [Item]?
     @State private var series: [Item]?
     @State private var expanded = false
+    /// Sa fiche TMDB : la photo et la biographie quand Jellyfin ne l'a pas.
+    @State private var profile: SeerrPerson?
 
-    private var shown: Item { full ?? person }
+    private var shown: Item? { full ?? person }
+    private var title: String { shown?.title ?? profile?.name ?? name }
+    private var biography: String? { shown?.overview.flatMap { $0.isEmpty ? nil : $0 } ?? profile?.biography }
+    private var tmdbID: Int? { tmdb ?? shown?.tmdbID }
+    private var photo: URL? { person.flatMap { jellyfin.image($0.id, width: 1200) } ?? profile?.photo }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.spacing * 2.5) {
-                Artwork(url: jellyfin.image(person.id, width: 1200))
+                Artwork(url: photo)
                     .containerRelativeFrame(.vertical) { height, _ in height * 0.55 }
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
                                          startPoint: .top, endPoint: .bottom))
                     .overlay(alignment: .bottomLeading) {
-                        Text(shown.title).font(.display(36, relativeTo: .largeTitle)).lineLimit(2)
+                        Text(title).font(.display(36, relativeTo: .largeTitle)).lineLimit(2)
                             .shadow(color: .black.opacity(0.6), radius: 8)
                             .padding(.horizontal, Metrics.margin)
                     }
 
-                if let bio = shown.overview, !bio.isEmpty {
+                if let bio = biography, !bio.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Biographie").font(.display(20, relativeTo: .title3))
                         HStack(alignment: .bottom, spacing: 10) {
@@ -49,7 +64,7 @@ struct PersonView: View {
                 if let credits {
                     filmography("Films", credits.filter { $0.kind == "movie" })
                     filmography("Séries", credits.filter { $0.kind == "tv" })
-                } else if seerr != nil, shown.tmdbID != nil || full == nil {
+                } else if seerr != nil, tmdbID != nil || (person != nil && full == nil) {
                     SkeletonShelf()
                 } else {
                     // Sans Seerr : ce que la bibliothèque connaît.
@@ -64,7 +79,7 @@ struct PersonView: View {
         .tint(.white)
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         #endif
-        .diskFirstTask(id: person.id) { await load() }
+        .diskFirstTask(id: person?.id ?? tmdb.map(String.init)) { await load() }
     }
 
     @ViewBuilder
@@ -82,17 +97,21 @@ struct PersonView: View {
     }
 
     private func load() async {
-        let id = person.id
-        async let full = try? jellyfin.item(id)
-        async let movies = try? jellyfin.items(["personIds": id, "includeItemTypes": "Movie",
-                                               "sortBy": "ProductionYear,SortName", "sortOrder": "Descending"])
-        async let series = try? jellyfin.items(["personIds": id, "includeItemTypes": "Series",
-                                               "sortBy": "ProductionYear,SortName", "sortOrder": "Descending"])
-        if let found = await full { self.full = found }
-        if let seerr, let tmdb = shown.tmdbID, let found = try? await seerr.credits(person: tmdb) {
-            credits = Self.sorted(found)
+        if let person {
+            let id = person.id
+            async let full = try? jellyfin.item(id)
+            async let movies = try? jellyfin.items(["personIds": id, "includeItemTypes": "Movie",
+                                                   "sortBy": "ProductionYear,SortName", "sortOrder": "Descending"])
+            async let series = try? jellyfin.items(["personIds": id, "includeItemTypes": "Series",
+                                                   "sortBy": "ProductionYear,SortName", "sortOrder": "Descending"])
+            if let found = await full { self.full = found }
+            if let found = await movies { self.movies = found } else if !Jellyfin.fromDisk { self.movies = self.movies ?? [] }
+            if let found = await series { self.series = found }
         }
-        if let found = await movies { self.movies = found } else if !Jellyfin.fromDisk { self.movies = self.movies ?? [] }
-        if let found = await series { self.series = found }
+        guard let seerr, let tmdb = tmdbID else { return }
+        async let profile = person == nil || shown?.overview?.isEmpty != false ? try? seerr.person(tmdb) : nil
+        async let credits = try? seerr.credits(person: tmdb)
+        if let found = await profile { self.profile = found }
+        if let found = await credits { self.credits = Self.sorted(found) }
     }
 }

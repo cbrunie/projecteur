@@ -76,6 +76,12 @@ struct RootView: View {
                         tab = "home"
                         homePath.append(Item(id: actor.id, name: actor.name, type: "Person"))
                     }
+                    // `-debugOpenTMDBPerson 6193` : une personne du catalogue, par son identifiant TMDB.
+                    let tmdbPerson = UserDefaults.standard.integer(forKey: "debugOpenTMDBPerson")
+                    if tmdbPerson > 0 {
+                        tab = "discover"
+                        discoverPath.append(PersonRoute(tmdb: tmdbPerson, name: ""))
+                    }
                     // `-debugRequests YES` : mes demandes Seerr.
                     if UserDefaults.standard.bool(forKey: "debugRequests") {
                         tab = "discover"

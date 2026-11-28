@@ -356,7 +356,8 @@ struct SeerrDetailView: View {
                 DetailHero(poster: shown.posterLarge, backdrop: shown.backdrop, title: shown.displayTitle,
                            genres: (shown.genres ?? []).map(\.name), certification: shown.certification,
                            overview: shown.overview, facts: facts, score: score,
-                           credit: shown.credits?.crew?.first { $0.job == "Director" }.map { "\(shown.kind == "tv" ? "Une série de" : "Un film de") \($0.name)" }) {
+                           credit: director.map { "\(shown.kind == "tv" ? "Une série de" : "Un film de") \($0.name)" },
+                           openCredit: director.map { person in { open(PersonRoute(tmdb: person.id, name: person.name)) } }) {
                     // Dans la bibliothèque : la même fiche qu'un titre de Jellyfin, seul le bouton change.
                     if available, let libraryItem {
                         PlayButton(item: libraryItem, prominent: false)
@@ -382,7 +383,11 @@ struct SeerrDetailView: View {
                 if !recommended.isEmpty { Shelf(title: "Plus à découvrir") { ForEach(recommended) { SeerrCard(media: $0) } } }
                 if let cast = shown.credits?.cast, !cast.isEmpty {
                     Shelf(title: "Distribution") {
-                        ForEach(cast.prefix(25), id: \.id) { CastCard(name: $0.name, role: $0.character, photo: $0.photo) }
+                        ForEach(cast.prefix(25), id: \.id) { member in
+                            CastCard(name: member.name, role: member.character, photo: member.photo) {
+                                open(PersonRoute(tmdb: member.id, name: member.name))
+                            }
+                        }
                     }
                 }
                 let crew = (shown.credits?.crew ?? []).filter { ["Director", "Screenplay", "Writer"].contains($0.job ?? "") }
@@ -390,7 +395,9 @@ struct SeerrDetailView: View {
                     Shelf(title: "Réalisation et scénario") {
                         ForEach(DetailView.merged(crew, id: \.id, role: { $0.job == "Director" ? "Réalisation" : "Scénario" }).prefix(12),
                                 id: \.member.id) { entry in
-                            CastCard(name: entry.member.name, role: entry.roles, photo: entry.member.photo)
+                            CastCard(name: entry.member.name, role: entry.roles, photo: entry.member.photo) {
+                                open(PersonRoute(tmdb: entry.member.id, name: entry.member.name))
+                            }
                         }
                     }
                 }
@@ -422,6 +429,8 @@ struct SeerrDetailView: View {
             (self.similar, self.recommended) = await (similar ?? [], recommended ?? [])
         }
     }
+
+    private var director: SeerrMedia.Member? { shown.credits?.crew?.first { $0.job == "Director" } }
 
     /// Où en est la demande, dit en clair.
     private var requestLabel: String {

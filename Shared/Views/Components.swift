@@ -37,6 +37,7 @@ struct OpenItem {
     var path: Binding<NavigationPath>?
     func callAsFunction(_ item: Item) { path?.wrappedValue.append(item) }
     func callAsFunction(_ media: SeerrMedia) { path?.wrappedValue.append(media) }
+    func callAsFunction(_ person: PersonRoute) { path?.wrappedValue.append(person) }
 }
 
 /// Une pile de navigation par onglet, qui sait ouvrir fiches Jellyfin et Seerr.
@@ -54,6 +55,7 @@ struct Browser<Root: View>: View {
                 .compactTitle()
                 .navigationDestination(for: Item.self) { DetailView(item: $0).pageBackground() }
                 .navigationDestination(for: SeerrMedia.self) { SeerrDetailView(media: $0).pageBackground() }
+                .navigationDestination(for: PersonRoute.self) { PersonView(person: nil, tmdb: $0.tmdb, name: $0.name).pageBackground() }
                 .navigationDestination(for: RequestsRoute.self) { _ in RequestsView().pageBackground().compactTitle(pushed: true) }
                 #if !os(tvOS)
                 .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground().compactTitle(pushed: true) }
