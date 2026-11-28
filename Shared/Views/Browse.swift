@@ -85,6 +85,7 @@ struct LibraryView: View {
     let type: String
     let title: String
     @Environment(\.jellyfin) private var jellyfin
+    @Environment(\.openItem) private var open
     /// Toute la bibliothèque, dans l'ordre demandé ; le genre se filtre ici, sans requête.
     @State private var all: [Item] = []
     @State private var sections: [LetterSection<Item>] = []
@@ -172,16 +173,6 @@ struct LibraryView: View {
                         }
                     }
                 }
-                // Grille ou sections, dans la liste : la flèche gauche y mène toujours (en haut à droite,
-                // le bouton restait hors d'atteinte sur tvOS 26). Rien à regrouper par ajout.
-                if sort != .added {
-                    Button { sectioned.toggle() } label: {
-                        FilterRow(title: sectioned ? "Sections" : "Grille",
-                                  symbol: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3") {
-                            Image(systemName: "arrow.left.arrow.right").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
                 if !genres.isEmpty {
                     Section {
                         ForEach(genres, id: \.self) { name in
@@ -199,7 +190,14 @@ struct LibraryView: View {
             .filterList()
             Group {
                 if loaded {
-                    IndexedPosterGrid(sections: groups, size: Self.tvPoster)
+                    // Grille ou sections en haut à droite ; rien à regrouper par ajout.
+                    PosterGridTV(sections: groups, size: Self.tvPoster,
+                                 toggle: sort == .added ? nil : .init(title: sectioned ? "Sections" : "Grille",
+                                                                     symbol: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3") { sectioned.toggle() },
+                                 prefetch: { jellyfin.poster($0) }, select: { open($0) }) { item, focused in
+                        ItemCard(item: item, size: Self.tvPoster, focused: focused).environment(\.jellyfin, jellyfin)
+                    }
+                    .padding(.top, -PosterGridStrip.height)
                 } else {
                     ScrollView { SkeletonGrid(count: 24).padding(.vertical) }
                 }

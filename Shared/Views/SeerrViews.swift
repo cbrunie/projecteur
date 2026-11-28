@@ -264,12 +264,88 @@ struct CompanyCard: View {
 struct SeerrGridView: View {
     let list: SeerrList
     @Environment(\.seerr) private var seerr
+    @Environment(\.openItem) private var open
     @State private var media: [SeerrMedia] = []
     @State private var page = 0
     @State private var pages = 1
     @State private var loading = false
 
     var body: some View {
+        #if os(tvOS)
+        tv
+        #else
+        grid
+        #endif
+    }
+
+    #if os(tvOS)
+    @State private var kind: String?
+    @State private var genre: Int?
+    @State private var genreNames: [Int: String] = [:]
+
+    private static let poster: CGFloat = 186
+
+    private var shown: [SeerrMedia] {
+        media.filter { (kind == nil || $0.kind == kind) && (genre == nil || $0.genreIds?.contains(genre!) == true) }
+    }
+
+    /// Comme Films et Séries : les filtres à gauche (films ou séries quand la liste mêle les deux, puis
+    /// les genres présents), la grille à droite, qui charge la page suivante en arrivant au bout.
+    private var tv: some View {
+        HStack(alignment: .top, spacing: 0) {
+            List {
+                let kinds = Set(media.map(\.kind))
+                Button { kind = nil; genre = nil } label: {
+                    FilterRow(title: "Tout", symbol: "square.grid.2x2") { check(kind == nil && genre == nil) }
+                }
+                if kinds.count > 1 {
+                    Button { kind = "movie"; genre = nil } label: { FilterRow(title: "Films", symbol: "film") { check(kind == "movie") } }
+                    Button { kind = "tv"; genre = nil } label: { FilterRow(title: "Séries", symbol: "tv") { check(kind == "tv") } }
+                }
+                let genres = Array(Set(media.flatMap { $0.genreIds ?? [] })).compactMap { id in genreNames[id].map { (id, $0) } }
+                    .sorted { $0.1.localizedStandardCompare($1.1) == .orderedAscending }
+                if !genres.isEmpty {
+                    Section {
+                        ForEach(genres, id: \.0) { id, name in
+                            Button { genre = id } label: {
+                                FilterRow(title: name, symbol: LibraryView.symbol(genre: name)) { check(genre == id) }
+                            }
+                        }
+                    } header: {
+                        SectionTitle("Genres").padding(.top, 20).padding(.bottom, 18).padding(.leading, -11)
+                    }
+                }
+            }
+            .filterList()
+            Group {
+                if media.isEmpty {
+                    ScrollView { SkeletonGrid(count: 24).padding(.vertical) }
+                } else {
+                    PosterGridTV(sections: [(nil, shown)], size: Self.poster, prefetch: { $0.poster },
+                                 reachedEnd: { Task { await more() } }, select: { open($0) }) { item, focused in
+                        SeerrCard(media: item, size: Self.poster, focused: focused)
+                    }
+                    .padding(.top, -PosterGridStrip.height)
+                }
+            }
+            .padding(.leading, -20)
+        }
+        .padding(.leading, Metrics.margin)
+        .task { if media.isEmpty { await more() } }
+        .task {
+            guard let seerr else { return }
+            async let movies = try? seerr.genres("movie")
+            async let series = try? seerr.genres("tv")
+            for found in (await movies ?? []) + (await series ?? []) { genreNames[found.id] = found.name }
+        }
+    }
+
+    @ViewBuilder private func check(_ on: Bool) -> some View {
+        if on { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
+    }
+    #endif
+
+    private var grid: some View {
         ScrollView {
             LazyVGrid(columns: PosterGrid.columns, spacing: Metrics.spacing * 1.5) {
                 ForEach(media) { item in
@@ -298,13 +374,34 @@ struct SeerrGridView: View {
 
 struct SeerrCard: View {
     let media: SeerrMedia
+    var size = Metrics.poster
+    /// Dans une grille UIKit (Apple TV), la case a le focus et reçoit le clic : comme `ItemCard`.
+    var focused: Bool? = nil
     @Environment(\.openItem) private var open
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { open(media) } label: {
+            if let focused {
+                artwork
+                    .scaleEffect(focused ? 1.08 : 1)
+                    .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 24 : 0, y: focused ? 16 : 0)
+                    .animation(.easeOut(duration: 0.18), value: focused)
+                    .padding(.bottom, Metrics.cardLift)
+            } else {
+                Button { open(media) } label: { artwork }
+                    .cardButton()
+                    .padding(.bottom, Metrics.cardLift)
+            }
+            Text(media.displayTitle).font(.subheadline.weight(.medium)).lineLimit(1)
+            Text(media.year ?? "").font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(width: size, alignment: .leading)
+        .padding(.top, Metrics.cardLift)
+    }
+
+    private var artwork: some View {
                 Artwork(url: media.poster)
-                    .frame(width: Metrics.poster, height: Metrics.poster * 1.5)
+                    .frame(width: size, height: size * 1.5)
                     .overlay(alignment: .topTrailing) {
                         if media.status >= 2 {
                             Image(systemName: media.status == 5 ? "checkmark.circle.fill" : "clock.fill")
@@ -323,20 +420,13 @@ struct SeerrCard: View {
                         }
                     }
                     .clipShape(.rect(cornerRadius: Metrics.corner))
-            }
-            .cardButton()
-            .padding(.bottom, Metrics.cardLift)
-            Text(media.displayTitle).font(.subheadline.weight(.medium)).lineLimit(1)
-            Text(media.year ?? "").font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(width: Metrics.poster, alignment: .leading)
-        .padding(.top, Metrics.cardLift)
     }
 }
 
 /// La fiche Seerr : résumé, état, bouton Demander ; « Regarder » si c'est déjà dans Jellyfin.
 struct SeerrDetailView: View {
     let media: SeerrMedia
+    @State private var confirmsRequest = false
     @Environment(\.seerr) private var seerr
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
@@ -371,7 +461,18 @@ struct SeerrDetailView: View {
                         PlayButton(item: libraryItem, prominent: false)
                         ItemMenuButton(item: libraryItem)
                     } else {
-                        DetailButton(title: requestLabel, symbol: requested || shown.status >= 2 ? "clock" : "plus") { request() }
+                        // Sur Apple TV, le focus arrive sur ce bouton à l'ouverture de la fiche : un appui de
+                        // trop ne doit pas demander le film, on confirme d'abord.
+                        DetailButton(title: requestLabel, symbol: requested || shown.status >= 2 ? "clock" : "plus") {
+                            #if os(tvOS)
+                            confirmsRequest = true
+                            #else
+                            request()
+                            #endif
+                        }
+                        .confirmationDialog("Demander « \(shown.displayTitle) » ?", isPresented: $confirmsRequest, titleVisibility: .visible) {
+                            Button("Demander") { request() }
+                        }
                             .disabled(requested || (2...3).contains(shown.status)
                                 || (shown.kind == "tv" && chosen.isEmpty && details != nil && !shown.requestableSeasons.isEmpty))
                         SeerrMenuButton(media: shown, trailer: trailers.first?.watch)
