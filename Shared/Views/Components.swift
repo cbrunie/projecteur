@@ -191,29 +191,19 @@ struct Shelf<Content: View>: View {
     var more: SeerrList? = nil
     @ViewBuilder var content: Content
 
+    /// Le rayon de Coulisse, celui de Platine ; le titre ouvre le rayon entier quand il y en a un.
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                if let more {
-                    NavigationLink(value: more) {
-                        HStack(spacing: 6) {
-                            Text(title).font(.display(Metrics.shelfTitle, relativeTo: .title3))
-                            Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text(title).font(.display(Metrics.shelfTitle, relativeTo: .title3))
+        Rail(spacing: Metrics.spacing, margin: Metrics.margin) {
+            if let more {
+                NavigationLink(value: more) {
+                    RailTitle(title, subtitle: subtitle, size: Metrics.shelfTitle, chevron: true)
                 }
-                if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                .buttonStyle(.plain)
+            } else {
+                RailTitle(title, subtitle: subtitle, size: Metrics.shelfTitle)
             }
-            .padding(.horizontal, Metrics.margin)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: Metrics.spacing) { content }
-                    .padding(.horizontal, Metrics.margin)
-            }
-            .scrollIndicators(.never)
-            .scrollClipDisabled()
+        } content: {
+            content
         }
     }
 }

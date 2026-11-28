@@ -88,10 +88,14 @@ struct LibraryView: View {
     @State private var items: [Item] = []
     @State private var sections: [LetterSection<Item>] = []
     @State private var loaded = false
-    #if !os(tvOS)
-    @State private var tracker = LetterTracker()
-    #endif
-    @AppStorage("sort") private var sort = Sort.added
+    /// Par titre d'abord, avec la réglette, comme les albums de Platine ; un tri par bibliothèque.
+    @AppStorage private var sort: Sort
+
+    init(type: String, title: String) {
+        self.type = type
+        self.title = title
+        _sort = AppStorage(wrappedValue: .name, "sort-\(type)")
+    }
 
     enum Sort: String, CaseIterable {
         case added = "DateCreated", name = "SortName", year = "ProductionYear", rating = "CommunityRating"
@@ -101,48 +105,17 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                if !loaded { SkeletonGrid(count: 24).padding(.vertical) }
-                #if os(tvOS)
-                Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }
-                    .pickerStyle(.segmented).padding(.horizontal, Metrics.margin).padding(.bottom, 40)
-                PosterGrid(items: items).padding(.vertical)
-                #else
-                if sort == .name, !sections.isEmpty {
-                    LazyVGrid(columns: PosterGrid.columns, spacing: Metrics.spacing * 1.5) {
-                        ForEach(sections) { section in
-                            Section {
-                                ForEach(section.items) { item in
-                                    ItemCard(item: item)
-                                        .id(item.id)
-                                        .tracksLetter(section.letter, id: item.id, in: tracker)
-                                }
-                            } header: {
-                                Text(section.letter).font(.display(Metrics.shelfTitle, relativeTo: .title3))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, Metrics.margin)
-                    .padding(.vertical)
-                } else {
-                    PosterGrid(items: items).padding(.vertical)
-                }
-                #endif
-            }
+        Group {
             #if !os(tvOS)
-            .scrollIndicators(sort == .name ? .never : .automatic)
-            .tracksListTop(in: tracker)
-            .safeAreaInset(edge: .trailing, spacing: 0) {
-                if sort == .name, !sections.isEmpty {
-                    AlphabetRail(available: sections.map(\.letter), tracker: tracker) { letter in
-                        if let first = sections.first(where: { $0.letter == letter })?.items.first {
-                            proxy.scrollTo(first.id, anchor: .top)
-                        }
-                    }
-                }
+            if sort == .name, !sections.isEmpty {
+                // La grille par lettre de Coulisse, celle des albums de Platine, avec sa réglette.
+                LetterGrid(sections, columns: PosterGrid.columns, spacing: Metrics.spacing * 1.5, margin: Metrics.margin,
+                           titleSize: Metrics.shelfTitle) { ItemCard(item: $0) }
+            } else {
+                grid
             }
+            #else
+            grid
             #endif
         }
         .navigationTitle(title)
@@ -156,6 +129,17 @@ struct LibraryView: View {
         .diskFirstTask(id: sort) { await load() }
         .refreshable { await load() }
         .reloadOnPlayback { await load() }
+    }
+
+    private var grid: some View {
+        ScrollView {
+            if !loaded { SkeletonGrid(count: 24).padding(.vertical) }
+            #if os(tvOS)
+            Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }
+                .pickerStyle(.segmented).padding(.horizontal, Metrics.margin).padding(.bottom, 40)
+            #endif
+            PosterGrid(items: items).padding(.vertical)
+        }
     }
 
     // ponytail: toute la bibliothèque d'un coup (quelques Mo pour 5 000 titres) ; paginer
