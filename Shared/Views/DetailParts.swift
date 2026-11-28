@@ -111,13 +111,7 @@ struct DetailHero<Actions: View>: View {
 
     @ViewBuilder private var titleView: some View {
         if let logo {
-            AsyncImage(url: logo) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFit()
-                } else {
-                    titleText
-                }
-            }
+            LogoImage(url: logo) { titleText }
             .frame(maxWidth: 300, maxHeight: 110)
         } else {
             titleText

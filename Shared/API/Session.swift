@@ -115,6 +115,7 @@ final class Session {
             Self.groupDefaults?.removeObject(forKey: "current")
         }
         Keychain.set(nil, for: account.id)
+        try? FileManager.default.removeItem(at: Jellyfin.responses)
         accounts.removeAll { $0 == account }
         saveAccounts()
         if current == nil, let next = accounts.first { use(next) }

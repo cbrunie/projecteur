@@ -2,15 +2,22 @@ import Foundation
 
 /// Jellyseerr / Overseerr. La connexion se fait avec le compte Jellyfin ; le cookie
 /// `connect.sid` reste dans `HTTPCookieStorage`, les demandes sont donc au nom de l'utilisateur.
-struct Seerr {
+nonisolated struct Seerr {
     let server: URL
 
-    func data(_ method: String = "GET", _ path: String, _ query: [String: String] = [:], body: Any? = nil) async throws -> Data {
+    @concurrent
+    func data(_ method: String = "GET", _ path: String, _ query: [String: String] = [:], body: sending Any? = nil) async throws -> Data {
         var components = URLComponents(url: server.appending(path: "api/v1/" + path), resolvingAgainstBaseURL: false)!
-        if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0, value: $1) } }
+        if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0, value: $1) }.sorted { $0.name < $1.name } }
         // Seerr refuse les caractères que URLComponents laisse passer dans une requête (« ' », « ! »…).
         components.percentEncodedQuery = components.percentEncodedQuery?
             .addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "%=&-._~")))
+        // Comme Jellyfin : les GET se gardent sur l'appareil, pour que Découvrir s'affiche aussitôt.
+        let file = method == "GET" ? Jellyfin.responses.appending(path: "seerr-" + Jellyfin.fileName(components.url?.absoluteString ?? "")) : nil
+        if Jellyfin.fromDisk {
+            guard let file, let saved = try? Data(contentsOf: file) else { throw URLError(.resourceUnavailable) }
+            return saved
+        }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
         if let body {
@@ -20,9 +27,14 @@ struct Seerr {
         let (data, response) = try await URLSession.shared.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else { throw Jellyfin.Failure.status(code) }
+        if let file {
+            try? FileManager.default.createDirectory(at: Jellyfin.responses, withIntermediateDirectories: true)
+            try? data.write(to: file, options: .atomic)
+        }
         return data
     }
 
+    @concurrent
     func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
         try JSONDecoder().decode(T.self, from: await data("GET", path, query))
     }
@@ -80,7 +92,7 @@ struct Seerr {
     }
 }
 
-struct SeerrGenre: Decodable, Identifiable, Hashable {
+nonisolated struct SeerrGenre: Decodable, Identifiable, Hashable {
     let id: Int
     let name: String
     let backdrops: [String]?
@@ -89,7 +101,7 @@ struct SeerrGenre: Decodable, Identifiable, Hashable {
 }
 
 /// Une chaîne (Netflix…) ou un studio (Pixar…).
-struct SeerrCompany: Decodable, Identifiable, Hashable {
+nonisolated struct SeerrCompany: Decodable, Identifiable, Hashable {
     let id: Int
     let name: String
     let logoPath: String?
@@ -98,7 +110,7 @@ struct SeerrCompany: Decodable, Identifiable, Hashable {
     var logo: URL? { logoPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w500_filter(duotone,ffffff,bababa)" + $0) } }
 }
 
-struct SeerrMedia: Decodable, Identifiable, Hashable {
+nonisolated struct SeerrMedia: Decodable, Identifiable, Hashable {
     let id: Int
     var mediaType: String?
     let title: String?

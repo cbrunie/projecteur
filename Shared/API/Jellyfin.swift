@@ -3,7 +3,7 @@ import UIKit
 
 /// Le client Jellyfin (10.9+, routes `/UserItems`, `/Items/Latest`…). Sans état :
 /// le jeton et l'utilisateur viennent de `Session`.
-struct Jellyfin {
+nonisolated struct Jellyfin {
     let server: URL
     var token: String?
     var userId: String = ""
@@ -18,6 +18,9 @@ struct Jellyfin {
         }
     }
 
+    /// Le nom de l'appareil, lu une fois sur le fil principal au lancement (`UIDevice` n'y est lisible que là).
+    nonisolated(unsafe) static var deviceName = "Apple"
+
     static let deviceId: String = {
         if let id = UserDefaults.standard.string(forKey: "deviceId") { return id }
         let id = UUID().uuidString
@@ -26,7 +29,7 @@ struct Jellyfin {
     }()
 
     var authorization: String {
-        var header = #"MediaBrowser Client="Projecteur", Device="\#(UIDevice.current.name)", DeviceId="\#(Self.deviceId)", Version="1.0""#
+        var header = #"MediaBrowser Client="Projecteur", Device="\#(Self.deviceName)", DeviceId="\#(Self.deviceId)", Version="1.0""#
         if let token { header += #", Token="\#(token)""# }
         return header
     }
@@ -39,10 +42,23 @@ struct Jellyfin {
         return ((try? await URLSession.shared.data(for: request))?.1 as? HTTPURLResponse)?.statusCode == 200
     }
 
-    func data(_ method: String = "GET", _ path: String, _ query: [String: String?] = [:], body: Any? = nil) async throws -> Data {
+    /// Le temps d'un `withValue(true)`, les GET répondent depuis le disque (la dernière réponse reçue),
+    /// sans réseau ; une réponse jamais reçue lève une erreur. Les pages s'affichent ainsi tout de suite.
+    @TaskLocal static var fromDisk = false
+    static let responses = URL.cachesDirectory.appending(path: "jellyfin")
+
+    /// Réseau et décodage hors du fil principal : le défilement ne les attend jamais.
+    @concurrent
+    func data(_ method: String = "GET", _ path: String, _ query: [String: String?] = [:], body: sending Any? = nil) async throws -> Data {
         var components = URLComponents(url: server.appending(path: path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
-        if !items.isEmpty { components.queryItems = items }
+        if !items.isEmpty { components.queryItems = items.sorted { $0.name < $1.name } }
+        // Une réponse par adresse et par compte ; seuls les GET se gardent.
+        let file = method == "GET" ? Self.responses.appending(path: Self.fileName(userId + (components.url?.absoluteString ?? ""))) : nil
+        if Self.fromDisk {
+            guard let file, let saved = try? Data(contentsOf: file) else { throw URLError(.resourceUnavailable) }
+            return saved
+        }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
         request.setValue(authorization, forHTTPHeaderField: "Authorization")
@@ -53,9 +69,21 @@ struct Jellyfin {
         let (data, response) = try await URLSession.shared.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else { throw Failure.status(code) }
+        if let file {
+            try? FileManager.default.createDirectory(at: Self.responses, withIntermediateDirectories: true)
+            try? data.write(to: file, options: .atomic)
+        }
         return data
     }
 
+    static func fileName(_ key: String) -> String {
+        // ponytail: un hachage FNV-1a 64 bits suffit à nommer un fichier de cache.
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
+        return String(hash, radix: 16)
+    }
+
+    @concurrent
     func get<T: Decodable>(_ path: String, _ query: [String: String?] = [:]) async throws -> T {
         try Self.decoder.decode(T.self, from: await data("GET", path, query))
     }
@@ -64,7 +92,8 @@ struct Jellyfin {
         try await (get(path, query) as Items).items
     }
 
-    func post<T: Decodable>(_ path: String, _ query: [String: String?] = [:], body: Any? = nil) async throws -> T {
+    @concurrent
+    func post<T: Decodable>(_ path: String, _ query: [String: String?] = [:], body: sending Any? = nil) async throws -> T {
         try Self.decoder.decode(T.self, from: await data("POST", path, query, body: body ?? [String: String]()))
     }
 
@@ -159,7 +188,7 @@ struct Jellyfin {
     /// serveur remuxe sans réencoder (DirectStream) ; sinon il transcode.
     // ponytail: pas de lecture directe du fichier ; le HLS est le seul moyen de livrer les
     // sous-titres texte à AVPlayer (pistes WebVTT du manifeste) quel que soit le conteneur.
-    static let deviceProfile: [String: Any] = [
+    nonisolated(unsafe) static let deviceProfile: [String: Any] = [
         "Name": "Projecteur",
         "MaxStreamingBitrate": 120_000_000,
         "DirectPlayProfiles": [[String: Any]](),
@@ -184,7 +213,7 @@ struct Jellyfin {
         return try await post("Items/\(item.id)/PlaybackInfo", ["userId": userId], body: body)
     }
 
-    func report(_ event: String, _ body: [String: Any]) async {
+    func report(_ event: String, _ body: sending [String: Any]) async {
         _ = try? await data("POST", "Sessions/Playing" + event, body: body)
     }
 
@@ -227,15 +256,15 @@ struct Jellyfin {
 
 // MARK: Modèles
 
-struct AuthResult: Decodable { let accessToken: String; let user: User }
-struct User: Decodable { let id: String; let name: String }
-struct QuickConnect: Decodable { let secret: String; let code: String; let authenticated: Bool }
-struct Items: Decodable { let items: [Item] }
-struct Segments: Decodable { let items: [Segment] }
-struct Segment: Decodable { let startTicks: Int64; let endTicks: Int64 }
-struct PlaybackInfo: Decodable { let mediaSources: [MediaSource]; let playSessionId: String? }
+nonisolated struct AuthResult: Decodable { let accessToken: String; let user: User }
+nonisolated struct User: Decodable { let id: String; let name: String }
+nonisolated struct QuickConnect: Decodable { let secret: String; let code: String; let authenticated: Bool }
+nonisolated struct Items: Decodable { let items: [Item] }
+nonisolated struct Segments: Decodable { let items: [Segment] }
+nonisolated struct Segment: Decodable { let startTicks: Int64; let endTicks: Int64 }
+nonisolated struct PlaybackInfo: Decodable { let mediaSources: [MediaSource]; let playSessionId: String? }
 
-struct Item: Codable, Identifiable, Hashable {
+nonisolated struct Item: Codable, Identifiable, Hashable {
     let id: String
     var name: String?
     var type: String?
@@ -301,21 +330,21 @@ struct Item: Codable, Identifiable, Hashable {
     var video: MediaStream? { streams.first { $0.type == "Video" } }
 }
 
-struct UserData: Codable, Hashable {
+nonisolated struct UserData: Codable, Hashable {
     var playbackPositionTicks: Int64?
     var played: Bool?
     var isFavorite: Bool?
     var unplayedItemCount: Int?
 }
 
-struct Person: Codable, Hashable, Identifiable {
+nonisolated struct Person: Codable, Hashable, Identifiable {
     let id: String
     let name: String?
     let role: String?
     let type: String?
 }
 
-struct MediaStream: Codable, Hashable {
+nonisolated struct MediaStream: Codable, Hashable {
     let index: Int
     let type: String
     let displayTitle: String?
@@ -327,7 +356,7 @@ struct MediaStream: Codable, Hashable {
     let width: Int?
 }
 
-struct MediaSource: Codable, Hashable {
+nonisolated struct MediaSource: Codable, Hashable {
     let id: String
     let mediaStreams: [MediaStream]?
     let transcodingUrl: String?
@@ -335,10 +364,10 @@ struct MediaSource: Codable, Hashable {
     let defaultSubtitleStreamIndex: Int?
 }
 
-extension Int64 {
+nonisolated extension Int64 {
     var seconds: Double { Double(self) / 10_000_000 }
 }
 
-extension Double {
+nonisolated extension Double {
     var ticks: Int64 { Int64(self * 10_000_000) }
 }

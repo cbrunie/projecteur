@@ -45,7 +45,7 @@ struct DetailView: View {
             }
         }
         #endif
-        .task(id: item.id) { await load() }
+        .diskFirstTask(id: item.id) { await load() }
         .reloadOnPlayback { await load() }
     }
 
@@ -170,21 +170,30 @@ struct DetailView: View {
 
     // MARK: Données
 
+    /// Tout en parallèle, chaque partie posée dès qu'elle arrive ; une réponse manquante n'efface rien.
     private func load() async {
-        full = try? await jellyfin.item(item.id)
+        let id = item.id, type = item.type, series = item.seriesId
+        async let full = try? jellyfin.item(id)
+        async let similar = type == "Movie" || isSeries ? try? jellyfin.similar(id) : nil
+        async let children: [Item]? = {
+            switch type {
+            case "Season": try? await jellyfin.episodes(series ?? "", season: id)
+            case "Person": try? await jellyfin.items(["personIds": id, "includeItemTypes": "Movie,Series",
+                                                     "sortBy": "ProductionYear", "sortOrder": "Descending"])
+            case _ where item.isFolder && !isSeries:
+                try? await jellyfin.items(["parentId": id, "recursive": "false", "sortBy": "ProductionYear,SortName"])
+            default: nil
+            }
+        }()
         if isSeries {
-            seasons = (try? await jellyfin.seasons(item.id)) ?? []
-            let next = try? await jellyfin.nextUp(series: item.id).first
-            if season == nil { season = next?.seasonId ?? seasons.first?.id }
-            if let season { episodes = (try? await jellyfin.episodes(item.id, season: season)) ?? episodes }
-        } else if item.type == "Season" {
-            children = (try? await jellyfin.episodes(item.seriesId ?? "", season: item.id)) ?? []
-        } else if item.type == "Person" {
-            children = (try? await jellyfin.items(["personIds": item.id, "includeItemTypes": "Movie,Series",
-                                                    "sortBy": "ProductionYear", "sortOrder": "Descending"])) ?? []
-        } else if item.isFolder {
-            children = (try? await jellyfin.items(["parentId": item.id, "recursive": "false", "sortBy": "ProductionYear,SortName"])) ?? []
+            async let seasons = try? jellyfin.seasons(id)
+            async let next = try? jellyfin.nextUp(series: id).first
+            if let found = await seasons { self.seasons = found }
+            if season == nil { season = await next?.seasonId ?? self.seasons.first?.id }
+            if let season, let found = try? await jellyfin.episodes(id, season: season) { episodes = found }
         }
-        if item.type == "Movie" || isSeries { similar = (try? await jellyfin.similar(item.id)) ?? [] }
+        if let found = await full { self.full = found }
+        if let found = await children { self.children = found }
+        if let found = await similar { self.similar = found }
     }
 }

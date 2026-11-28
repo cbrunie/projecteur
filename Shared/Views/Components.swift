@@ -58,20 +58,6 @@ struct Browser<Root: View>: View {
     }
 }
 
-struct Artwork: View {
-    let url: URL?
-
-    /// L'image remplit le cadre proposé sans l'agrandir (un `scaledToFill` seul impose sa taille).
-    var body: some View {
-        Rectangle().fill(Color.base300).overlay {
-            AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                phase.image?.resizable().scaledToFill()
-            }
-        }
-        .clipped()
-    }
-}
-
 /// Le logo du titre, ou son nom en grand si le serveur n'en a pas.
 struct TitleLogo: View {
     let item: Item
@@ -81,15 +67,10 @@ struct TitleLogo: View {
     @Environment(\.jellyfin) private var jellyfin
 
     var body: some View {
-        AsyncImage(url: jellyfin.logo(item)) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFit().frame(maxHeight: height, alignment: alignment)
-            } else if phase.error != nil || jellyfin.logo(item) == nil {
-                Text(item.seriesName ?? item.title).font(.largeTitle.bold()).lineLimit(2)
-            } else {
-                Color.clear.frame(height: height)
-            }
+        LogoImage(url: jellyfin.logo(item)) {
+            Text(item.seriesName ?? item.title).font(.largeTitle.bold()).lineLimit(2)
         }
+        .frame(maxHeight: height, alignment: alignment)
         .frame(maxWidth: height * 4, alignment: alignment)
     }
 }
@@ -272,5 +253,91 @@ extension Double {
     var duration: String {
         let minutes = Int(self / 60)
         return minutes >= 60 ? "\(minutes / 60) h \(String(format: "%02d", minutes % 60))" : "\(minutes) min"
+    }
+}
+
+/// Un rayon en attente : son titre et des cartes grises qui pulsent, à la place exacte du vrai.
+struct SkeletonShelf: View {
+    var style = CardStyle.poster
+    var count = 6
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            RoundedRectangle(cornerRadius: 6).fill(Color.base300).frame(width: 190, height: 22)
+                .padding(.horizontal, Metrics.margin)
+            ScrollView(.horizontal) {
+                HStack(spacing: Metrics.spacing) {
+                    ForEach(0 ..< count, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: Metrics.corner).fill(Color.base300)
+                            .frame(width: style == .poster ? Metrics.poster : Metrics.landscape,
+                                   height: style == .poster ? Metrics.poster * 1.5 : Metrics.landscape * 9 / 16)
+                    }
+                }
+                .padding(.horizontal, Metrics.margin)
+            }
+            .scrollDisabled(true)
+            .scrollIndicators(.hidden)
+        }
+        .skeletonPulse()
+        .accessibilityHidden(true)
+    }
+}
+
+/// Une grille d'affiches en attente.
+struct SkeletonGrid: View {
+    var count = 18
+
+    var body: some View {
+        LazyVGrid(columns: PosterGrid.columns, spacing: Metrics.spacing * 1.5) {
+            ForEach(0 ..< count, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: Metrics.corner).fill(Color.base300).aspectRatio(2 / 3, contentMode: .fit)
+            }
+        }
+        .padding(.horizontal, Metrics.margin)
+        .skeletonPulse()
+        .accessibilityHidden(true)
+    }
+}
+
+/// Un en-tête en attente, de la taille du vrai.
+struct SkeletonHero: View {
+    var body: some View {
+        VStack(spacing: 18) {
+            Rectangle().fill(Color.base300)
+                .containerRelativeFrame(.vertical) { height, _ in min(height * 0.8, 860) }
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.65), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+            Capsule().fill(Color.base300).frame(width: 140, height: 50)
+        }
+        .skeletonPulse()
+        .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// Le battement lent des squelettes ; immobile avec « Réduire les animations ».
+    func skeletonPulse() -> some View { modifier(SkeletonPulse()) }
+
+    /// Comme `.task`, lancé deux fois : d'abord avec les réponses gardées sur l'appareil, affichées
+    /// aussitôt, puis avec le serveur. L'action ne doit rien effacer quand une réponse manque.
+    func diskFirstTask(id: some Equatable = 0, _ action: @escaping () async -> Void) -> some View {
+        task(id: id) {
+            await Jellyfin.$fromDisk.withValue(true) { await action() }
+            await action()
+        }
+    }
+}
+
+private struct SkeletonPulse: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(dim ? 0.5 : 1)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
+            }
     }
 }

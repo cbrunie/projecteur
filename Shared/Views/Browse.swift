@@ -22,7 +22,7 @@ struct LibraryHome: View {
                 if recent?.isEmpty != true {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Fraîchement sortis").font(.display(20, relativeTo: .title3)).padding(.horizontal, Metrics.margin)
-                        PosterGrid(items: recent ?? [])
+                        if let recent { PosterGrid(items: recent) } else { SkeletonGrid(count: 12) }
                     }
                 }
             }
@@ -35,7 +35,7 @@ struct LibraryHome: View {
         #if !os(tvOS)
         .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground() }
         #endif
-        .task { await load() }
+        .diskFirstTask { await load() }
         .refreshable { await load() }
         .reloadOnPlayback { await load() }
     }
@@ -52,10 +52,11 @@ struct LibraryHome: View {
     }
 
     private func load() async {
-        recent = (try? await jellyfin.items([
+        let found = try? await jellyfin.items([
             "includeItemTypes": "Movie,Series", "sortBy": "DateCreated", "sortOrder": "Descending", "limit": "24",
             "fields": "", "enableImageTypes": "Primary",
-        ])) ?? recent ?? []
+        ])
+        if let found { recent = found } else if !Jellyfin.fromDisk { recent = recent ?? [] }
     }
 }
 
@@ -71,6 +72,7 @@ struct LibraryView: View {
     @Environment(\.jellyfin) private var jellyfin
     @State private var items: [Item] = []
     @State private var sections: [LetterSection<Item>] = []
+    @State private var loaded = false
     #if !os(tvOS)
     @State private var tracker = LetterTracker()
     #endif
@@ -86,6 +88,7 @@ struct LibraryView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                if !loaded { SkeletonGrid(count: 24).padding(.vertical) }
                 #if os(tvOS)
                 Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }
                     .pickerStyle(.segmented).padding(.horizontal, Metrics.margin).padding(.bottom, 40)
@@ -137,7 +140,7 @@ struct LibraryView: View {
             }
         }
         #endif
-        .task(id: sort) { await load() }
+        .diskFirstTask(id: sort) { await load() }
         .refreshable { await load() }
         .reloadOnPlayback { await load() }
     }
@@ -148,9 +151,21 @@ struct LibraryView: View {
         guard let all = try? await jellyfin.items([
             "includeItemTypes": type, "sortBy": sort.rawValue + ",SortName",
             "sortOrder": sort == .name ? "Ascending" : "Descending", "fields": "", "enableImageTypes": "Primary",
-        ]) else { return }
+        ]) else {
+            if !Jellyfin.fromDisk { loaded = true }
+            return
+        }
+        // Ranger quelques milliers de titres par lettre : hors du fil principal.
+        let byName = sort == .name
+        let lettered = await Self.letters(all, byName: byName)
         items = all
-        sections = sort == .name ? Alphabet.sections(all, name: \.title) : []
+        sections = lettered
+        loaded = true
+    }
+
+    @concurrent
+    private static func letters(_ items: [Item], byName: Bool) async -> [LetterSection<Item>] {
+        byName ? Alphabet.sections(items, name: \.title) : []
     }
 }
 

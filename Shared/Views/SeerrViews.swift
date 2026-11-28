@@ -18,6 +18,7 @@ struct DiscoverView: View {
     @State private var networks: [SeerrCompany] = []
     @State private var studios: [SeerrCompany] = []
     @State private var error: String?
+    @State private var loaded = false
 
     private struct Row {
         let list: SeerrList
@@ -47,7 +48,13 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.spacing * 2.5) {
-                if !trending.isEmpty { SeerrHero(items: Array(trending.prefix(10)), genres: genreNames) }
+                if !trending.isEmpty {
+                    SeerrHero(items: Array(trending.prefix(10)), genres: genreNames)
+                } else if !loaded, error == nil {
+                    SkeletonHero()
+                    SkeletonShelf()
+                    SkeletonShelf()
+                }
                 row(Row(list: Self.trendingList, subtitle: "Films et séries du moment"), media: Array(trending.dropFirst(10)))
                 if !networks.isEmpty {
                     Shelf(title: "Parcourir par chaîne", subtitle: "Les séries de chaque plateforme") {
@@ -86,7 +93,7 @@ struct DiscoverView: View {
         .toolbarVisibility(trending.isEmpty ? .automatic : .hidden, for: .navigationBar)
         #endif
         .navigationDestination(for: SeerrList.self) { SeerrGridView(list: $0).pageBackground() }
-        .task { await load() }
+        .diskFirstTask { await load() }
         .refreshable { await load() }
     }
 
@@ -117,40 +124,48 @@ struct DiscoverView: View {
     }
 
     /// Tout en parallèle : chaque rayon s'affiche dès qu'il arrive, un rayon en panne ne bloque pas les autres.
+    /// Tout en parallèle : chaque rayon s'affiche dès qu'il arrive, un rayon en panne ne bloque pas les autres.
     private func load() async {
         guard let seerr else { return }
-        do {
-            trending = try await seerr.discover("trending").media
-            error = nil
-        } catch is CancellationError {
-            return
-        } catch {
-            self.error = error.localizedDescription
-            return
-        }
+        let fromDisk = Jellyfin.fromDisk
+        async let trending = seerr.discover("trending").media
         async let movieGenres = try? seerr.genres("movie")
         async let tvGenres = try? seerr.genres("tv")
         async let networks = Self.companies(Self.networkIDs, network: true, in: seerr)
         async let studios = Self.companies(Self.studioIDs, network: false, in: seerr)
+        do {
+            self.trending = try await trending
+            error = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            if !fromDisk, self.trending.isEmpty { self.error = error.localizedDescription }
+        }
         await withTaskGroup(of: (String, [SeerrMedia]?).self) { group in
             for row in Self.movies + Self.series {
                 group.addTask { (row.list.title, try? await seerr.discover(row.list.path, row.list.query).media) }
             }
             for await (title, found) in group { if let found { rows[title] = found } }
         }
-        self.movieGenres = await movieGenres ?? self.movieGenres
-        self.tvGenres = await tvGenres ?? self.tvGenres
-        self.networks = await networks
-        self.studios = await studios
+        if let found = await movieGenres { self.movieGenres = found }
+        if let found = await tvGenres { self.tvGenres = found }
+        let companies = await (networks, studios)
+        if !companies.0.isEmpty { self.networks = companies.0 }
+        if !companies.1.isEmpty { self.studios = companies.1 }
+        loaded = !fromDisk || !self.trending.isEmpty
     }
 
     /// Dans l'ordre de la liste ; ceux que Seerr ne connaît pas sont laissés de côté.
+    @concurrent
     private static func companies(_ ids: [Int], network: Bool, in seerr: Seerr) async -> [SeerrCompany] {
-        var found: [SeerrCompany] = []
-        for id in ids {
-            if let company = try? await (network ? seerr.network(id) : seerr.studio(id)) { found.append(company) }
+        await withTaskGroup(of: (Int, SeerrCompany?).self) { group in
+            for (index, id) in ids.enumerated() {
+                group.addTask { (index, try? await network ? seerr.network(id) : seerr.studio(id)) }
+            }
+            var found: [(Int, SeerrCompany)] = []
+            for await (index, company) in group { if let company { found.append((index, company)) } }
+            return found.sorted { $0.0 < $1.0 }.map(\.1)
         }
-        return found
     }
 }
 
@@ -231,13 +246,7 @@ struct CompanyCard: View {
         NavigationLink(value: list) {
             ZStack {
                 Color.base300
-                AsyncImage(url: company.logo) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFit()
-                    } else {
-                        Text(company.name).font(.headline)
-                    }
-                }
+                LogoImage(url: company.logo, maxPixels: 600) { Text(company.name).font(.headline) }
                 .padding(Metrics.landscape * 0.12)
             }
             .frame(width: Metrics.landscape * 0.8, height: Metrics.landscape * 0.42)

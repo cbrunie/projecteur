@@ -47,6 +47,7 @@ struct RootView: View {
                 #endif
                 #if DEBUG
                 #if !os(tvOS)
+                .task { await DebugScroll.run() }
                 // `-debugLibrary Movie` (ou `Series`) : la page Films ou Séries de la bibliothèque.
                 .task {
                     if let type = UserDefaults.standard.string(forKey: "debugLibrary") {
