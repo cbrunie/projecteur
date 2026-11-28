@@ -169,7 +169,7 @@ struct DetailView: View {
         let crew = Self.merged((shown.people ?? []).filter { $0.type == "Director" || $0.type == "Writer" },
                                id: \.id, role: { Self.job($0.type) ?? "" })
         if !crew.isEmpty {
-            Shelf(title: "Réalisation et scénario") {
+            Shelf(title: "Derrière la caméra") {
                 ForEach(crew.prefix(12), id: \.member.id) { entry in
                     let person = entry.member
                     CastCard(name: person.name ?? "", role: entry.roles,
