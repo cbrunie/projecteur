@@ -179,14 +179,19 @@ struct LibraryView: View {
                             }
                         }
                     } header: {
-                        Text("Genres").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("Genres").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                            .padding(.top, 28).padding(.bottom, 6)
                     }
                 }
             }
+            // Le plateau de la ligne choisie sous le bord gauche de l'onglet, comme l'app TV.
+            // (la liste de tvOS garde sa marge : mesurée, 26 pt de trop).
+            .padding(.leading, -26)
+            .padding(.top, 24)
             .frame(width: 400)
             ScrollView {
                 if !loaded { SkeletonGrid(count: 24).padding(.vertical) }
-                PosterGrid(items: items, size: 180).padding(.vertical)
+                PosterGrid(items: items, size: 160).padding(.vertical)
             }
         }
         #else
