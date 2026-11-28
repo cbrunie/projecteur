@@ -89,11 +89,16 @@ struct TVRoot: View {
     @Environment(\.seerr) private var seerr
     @Environment(Session.self) private var session
     @State private var isAdmin = false
+    /// Une fois par lancement : `RootView` recrée cette vue en changeant de compte.
+    @State private var choosing = !TVRoot.chosen && UserDefaults.standard.string(forKey: "debugTab") == nil
+
+    static var chosen = false
 
     var body: some View {
         TabView(selection: $page) {
-            Tab(session.userName.isEmpty ? "Compte" : session.userName, systemImage: "person.crop.circle", value: "account") {
-                NavigationStack { SettingsView().pageBackground() }
+            // En tête, comme JellyTV : qui regarde. Les réglages du compte sont au pied, derrière l'engrenage.
+            Tab(session.userName.isEmpty ? "Profils" : session.userName, systemImage: "person.crop.circle", value: "profiles") {
+                ProfilePicker { page = "home" }
             }
             Tab(value: "search", role: .search) { Browser { SearchView() } }
             Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
@@ -109,9 +114,7 @@ struct TVRoot: View {
                 }
                 Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
                 Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
-            }
-            // Le pied du Mac et de l'iPad : séparé du reste par un blanc, sans titre.
-            TabSection("") {
+                // Le pied du Mac et de l'iPad, à la suite : hors d'une section, tvOS les remonterait en haut.
                 Tab("Suivis", systemImage: "heart", value: "following") { Browser { FollowingView() } }
                 if seerr != nil {
                     Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
@@ -119,10 +122,74 @@ struct TVRoot: View {
                 if isAdmin {
                     Tab("Admin", systemImage: "shield", value: "admin") { AdminView(showsDone: false) }
                 }
+                Tab("Compte", systemImage: "gearshape", value: "account") { NavigationStack { SettingsView().pageBackground() } }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .task { isAdmin = await jellyfin.isAdmin() }
+        // Au lancement, comme JellyTV et l'app TV : qui regarde ?
+        .fullScreenCover(isPresented: $choosing) { ProfilePicker { choosing = false } }
+    }
+}
+
+/// Qui regarde ? Les comptes enregistrés, en médaillons ; en choisir un ouvre son accueil.
+struct ProfilePicker: View {
+    let done: () -> Void
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        VStack(spacing: 60) {
+            Text("Qui regarde ?").font(.display(46, relativeTo: .largeTitle))
+            HStack(spacing: 60) {
+                ForEach(session.accounts) { account in
+                    Button {
+                        TVRoot.chosen = true
+                        done()
+                        if account != session.current { session.use(account) }
+                    } label: {
+                        ProfileBubble(name: account.userName, avatar: avatar(account))
+                    }
+                    .buttonStyle(ProfileButtonStyle())
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pageBackground()
+    }
+
+    /// Sans plateau carré : le médaillon grandit et s'entoure de blanc, comme JellyTV.
+    private struct ProfileButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { configuration.label }
+    }
+
+    private struct ProfileBubble: View {
+        let name: String
+        let avatar: URL?
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            VStack(spacing: 20) {
+                LogoImage(url: avatar, maxPixels: 300) {
+                    Text(String(name.prefix(1)).uppercased()).font(.system(size: 64, weight: .semibold))
+                }
+                .scaledToFill()
+                .frame(width: 180, height: 180)
+                .background(Color.base300)
+                .clipShape(.circle)
+                .overlay { Circle().strokeBorder(.white, lineWidth: focused ? 5 : 0) }
+                .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 20, y: 10)
+                .scaleEffect(focused ? 1.12 : 1)
+                Text(name).foregroundStyle(focused ? .primary : .secondary)
+            }
+            .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+
+    private func avatar(_ account: Account) -> URL? {
+        guard let server = URL(string: account.server) else { return nil }
+        var components = URLComponents(url: server.appending(path: "UserImage"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "userId", value: account.userId)]
+        return components?.url
     }
 }
 #endif

@@ -136,7 +136,13 @@ struct ItemCard: View {
 
     @ViewBuilder private var progress: some View {
         if let progress = item.progress {
-            ProgressView(value: progress).tint(.white).padding(10)
+            // Dessinée : la `ProgressView` de l'Apple TV scintille pendant le soulèvement au focus.
+            Capsule().fill(.white.opacity(0.3))
+                .overlay(alignment: .leading) {
+                    GeometryReader { Capsule().fill(.white).frame(width: $0.size.width * min(max(progress, 0), 1)) }
+                }
+                .frame(height: 5)
+                .padding(10)
                 .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
         }
     }
