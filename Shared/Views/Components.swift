@@ -101,7 +101,7 @@ struct TitleLogo: View {
 
     var body: some View {
         LogoImage(url: jellyfin.logo(item)) {
-            Text(item.seriesName ?? item.title).font(.largeTitle.bold()).lineLimit(2)
+            Text(item.seriesName ?? item.title).font(.largeTitle.bold()).lineLimit(2).minimumScaleFactor(0.5)
         }
         .frame(maxHeight: height, alignment: alignment)
         .frame(maxWidth: height * 4, alignment: alignment)
