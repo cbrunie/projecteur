@@ -27,6 +27,22 @@ struct IndexedPosterGrid: UIViewRepresentable {
         view.register(Header.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "header")
         view.dataSource = context.coordinator
         view.delegate = context.coordinator
+        view.prefetchDataSource = context.coordinator
+        #if DEBUG
+        // `-debugAutoScroll YES` : la grille défile seule, une rangée par quart de seconde, pour
+        // mesurer les saccades sur l'Apple TV sans télécommande.
+        if UserDefaults.standard.bool(forKey: "debugAutoScroll") {
+            Task { @MainActor [weak view] in
+                try? await Task.sleep(for: .seconds(6))
+                for _ in 0..<60 {
+                    guard let view else { return }
+                    let step = size * 1.5 + Metrics.cardLift * 2 + 88 + Metrics.spacing
+                    view.setContentOffset(CGPoint(x: 0, y: min(view.contentOffset.y + step, max(0, view.contentSize.height - view.bounds.height))), animated: true)
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+            }
+        }
+        #endif
         return view
     }
 
@@ -37,7 +53,7 @@ struct IndexedPosterGrid: UIViewRepresentable {
         view.reloadData()
     }
 
-    final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegate {
+    final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching {
         var grid: IndexedPosterGrid?
 
         func numberOfSections(in view: UICollectionView) -> Int { grid?.sections.count ?? 0 }
@@ -48,16 +64,34 @@ struct IndexedPosterGrid: UIViewRepresentable {
 
         func collectionView(_ view: UICollectionView, cellForItemAt path: IndexPath) -> UICollectionViewCell {
             let cell = view.dequeueReusableCell(withReuseIdentifier: "poster", for: path)
-            if let grid {
-                // L'environnement SwiftUI ne traverse pas la grille UIKit : on le redonne à chaque case.
+            guard let grid else { return cell }
+            let item = grid.sections[path.section].items[path.item]
+            let jellyfin = grid.jellyfin, size = grid.size
+            // La case prend le focus elle-même : tvOS la trouve d'emblée, au lieu de fouiller chaque
+            // vignette SwiftUI à chaque appui (la moitié du temps du défilement, mesuré). La vignette
+            // suit l'état de la case ; l'environnement SwiftUI ne traverse pas la grille, on le redonne.
+            cell.configurationUpdateHandler = { cell, state in
                 cell.contentConfiguration = UIHostingConfiguration {
-                    ItemCard(item: grid.sections[path.section].items[path.item], size: grid.size)
-                        .environment(\.jellyfin, grid.jellyfin)
-                        .environment(\.openItem, grid.open)
+                    ItemCard(item: item, size: size, focused: state.isFocused)
+                        .environment(\.jellyfin, jellyfin)
                 }
                 .margins(.all, 0)
             }
             return cell
+        }
+
+        /// Les affiches des rangées qui arrivent, téléchargées et décodées d'avance à la taille que
+        /// `Artwork` demandera : elles s'affichent dès leur entrée à l'écran.
+        func collectionView(_ view: UICollectionView, prefetchItemsAt paths: [IndexPath]) {
+            guard let grid else { return }
+            let pixels = Int((grid.size * 1.5 * view.traitCollection.displayScale / 160).rounded(.up)) * 160
+            let urls = paths.compactMap { grid.jellyfin.poster(grid.sections[$0.section].items[$0.item]) }
+            Task { for url in urls { _ = await ImageLoader.image(url, pixels: min(pixels, 2400)) } }
+        }
+
+        func collectionView(_ view: UICollectionView, didSelectItemAt path: IndexPath) {
+            guard let grid else { return }
+            grid.open(grid.sections[path.section].items[path.item])
         }
 
         func collectionView(_ view: UICollectionView, viewForSupplementaryElementOfKind kind: String,
@@ -67,8 +101,6 @@ struct IndexedPosterGrid: UIViewRepresentable {
             return header
         }
 
-        /// Le focus va au bouton de la vignette, pas à la case qui l'entoure.
-        func collectionView(_ view: UICollectionView, canFocusItemAt path: IndexPath) -> Bool { false }
     }
 
     /// Le titre d'une section : la lettre, l'année, la note, comme les titres des rayons.

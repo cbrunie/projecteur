@@ -118,24 +118,36 @@ struct ItemCard: View {
     var play = false
     /// Une largeur plus petite qu'à l'ordinaire (la bibliothèque de l'Apple TV, à côté de sa liste).
     var size: CGFloat? = nil
+    /// Dans une grille UIKit (la bibliothèque de l'Apple TV), c'est la case qui a le focus et reçoit
+    /// le clic : la vignette n'est plus un bouton, elle montre seulement le soulèvement.
+    var focused: Bool? = nil
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
 
     private var width: CGFloat { size ?? (style == .poster ? Metrics.poster : Metrics.landscape) }
 
+    private var artwork: some View {
+        Artwork(url: style == .poster ? jellyfin.poster(item) : jellyfin.landscape(item))
+            .frame(width: width, height: style == .poster ? width * 1.5 : width * 9 / 16)
+            .overlay(alignment: .bottom) { progress }
+            .overlay(alignment: .topTrailing) { badge }
+            .clipShape(.rect(cornerRadius: Metrics.corner))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.cardLift + 8) {
-            Button {
-                play ? PlayerController.play(item, with: jellyfin) : open(item)
-            } label: {
-                Artwork(url: style == .poster ? jellyfin.poster(item) : jellyfin.landscape(item))
-                    .frame(width: width, height: style == .poster ? width * 1.5 : width * 9 / 16)
-                    .overlay(alignment: .bottom) { progress }
-                    .overlay(alignment: .topTrailing) { badge }
-                    .clipShape(.rect(cornerRadius: Metrics.corner))
+            if let focused {
+                artwork
+                    .scaleEffect(focused ? 1.08 : 1)
+                    .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 24 : 0, y: focused ? 16 : 0)
+                    .animation(.easeOut(duration: 0.18), value: focused)
+            } else {
+                Button {
+                    play ? PlayerController.play(item, with: jellyfin) : open(item)
+                } label: { artwork }
+                .cardButton()
+                .contextMenu { ItemActions(item: item) }
             }
-            .cardButton()
-            .contextMenu { ItemActions(item: item) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(style == .landscape && item.type == "Episode" ? item.seriesName ?? item.title : item.title)
                     .font(.subheadline.weight(.medium)).lineLimit(1)
