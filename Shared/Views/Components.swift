@@ -14,6 +14,8 @@ enum Metrics {
     /// Ce que le premier rayon de l’accueil recouvre de l’en-tête plein écran.
     static let heroPeek: CGFloat = 300
     static let heroTitle: CGFloat = 76
+    /// La place que prend une vignette soulevée au focus, autour d'elle.
+    static let cardLift: CGFloat = 18
     #else
     /// iPad et Mac : en-têtes alignés à gauche, vignettes plus grandes.
     static let wide = Screen.isWide
@@ -25,6 +27,7 @@ enum Metrics {
     static let shelfTitle: CGFloat = wide ? 24 : 20
     static let heroPeek: CGFloat = 0
     static let heroTitle: CGFloat = wide ? 46 : 34
+    static let cardLift: CGFloat = 0
     #endif
 }
 
@@ -108,7 +111,7 @@ struct ItemCard: View {
     private var width: CGFloat { style == .poster ? Metrics.poster : Metrics.landscape }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Metrics.cardLift + 8) {
             Button {
                 play ? PlayerController.play(item, with: jellyfin) : open(item)
             } label: {
@@ -129,6 +132,8 @@ struct ItemCard: View {
             }
         }
         .frame(width: width, alignment: .leading)
+        // Au-dessus aussi : l'affiche soulevée couvrirait le sous-titre du rayon.
+        .padding(.top, Metrics.cardLift)
     }
 
     private var subtitle: String? {
@@ -138,13 +143,7 @@ struct ItemCard: View {
 
     @ViewBuilder private var progress: some View {
         if let progress = item.progress {
-            // Dessinée : la `ProgressView` de l'Apple TV scintille pendant le soulèvement au focus.
-            Capsule().fill(.white.opacity(0.3))
-                .overlay(alignment: .leading) {
-                    GeometryReader { Capsule().fill(.white).frame(width: $0.size.width * min(max(progress, 0), 1)) }
-                }
-                .frame(height: 5)
-                .padding(10)
+            ProgressBar(value: progress).padding(10)
                 .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
         }
     }
@@ -368,5 +367,19 @@ extension View {
         #else
         self
         #endif
+    }
+}
+
+/// La progression d'une vignette. Dessinée : la `ProgressView` de l'Apple TV scintille pendant
+/// le soulèvement au focus.
+struct ProgressBar: View {
+    let value: Double
+
+    var body: some View {
+        Capsule().fill(.white.opacity(0.3))
+            .overlay(alignment: .leading) {
+                GeometryReader { Capsule().fill(.white).frame(width: $0.size.width * min(max(value, 0), 1)) }
+            }
+            .frame(height: 5)
     }
 }

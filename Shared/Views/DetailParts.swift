@@ -353,7 +353,7 @@ struct CastCard: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: Metrics.cardLift + 6) {
             Button { action?() } label: {
                 Artwork(url: photo)
                     .frame(width: Metrics.poster * 0.85, height: Metrics.poster * 0.85)
@@ -365,6 +365,7 @@ struct CastCard: View {
             if let role, !role.isEmpty { Text(role).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
         }
         .frame(width: Metrics.poster * 1.0)
+        .padding(.top, Metrics.cardLift)
     }
 }
 
@@ -404,7 +405,7 @@ struct EpisodeCard: View {
                     .frame(height: Metrics.landscape * 1.1 * 9 / 16)
                     .overlay(alignment: .bottom) {
                         if let progress = item.progress {
-                            ProgressView(value: progress).tint(.white).padding(10)
+                            ProgressBar(value: progress).padding(10)
                         }
                     }
                 VStack(alignment: .leading, spacing: 6) {

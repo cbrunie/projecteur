@@ -325,10 +325,12 @@ struct SeerrCard: View {
                     .clipShape(.rect(cornerRadius: Metrics.corner))
             }
             .cardButton()
+            .padding(.bottom, Metrics.cardLift)
             Text(media.displayTitle).font(.subheadline.weight(.medium)).lineLimit(1)
             Text(media.year ?? "").font(.caption).foregroundStyle(.secondary)
         }
         .frame(width: Metrics.poster, alignment: .leading)
+        .padding(.top, Metrics.cardLift)
     }
 }
 
