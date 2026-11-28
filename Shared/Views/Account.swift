@@ -54,6 +54,21 @@ struct RootView: View {
                     }
                 }
                 #endif
+                // `-debugOpenLatest Movie` (ou `Series`) : la fiche du dernier ajouté ;
+                // `-debugOpenTrending YES` : celle de la première tendance de Seerr.
+                .task {
+                    if let type = UserDefaults.standard.string(forKey: "debugOpenLatest"),
+                       let latest = try? await jellyfin.items(["includeItemTypes": type, "sortBy": "DateCreated",
+                                                               "sortOrder": "Descending", "limit": "1"]).first {
+                        tab = "home"
+                        homePath.append(latest)
+                    }
+                    if UserDefaults.standard.bool(forKey: "debugOpenTrending"),
+                       let first = try? await session.seerr?.discover("trending").media.first {
+                        tab = "home"
+                        homePath.append(first)
+                    }
+                }
                 // `-openURL projecteur://…` : un lien au lancement, sans la confirmation du simulateur.
                 .task { if let link = UserDefaults.standard.string(forKey: "openURL").flatMap(URL.init(string:)) { open(link, with: jellyfin) } }
                 .task {

@@ -29,5 +29,5 @@ demandent une app signée par une équipe.
 
 Arguments de lancement en DEBUG (simulateur sans trousseau) :
 `-server http://localhost:8096 -userId <id> -userName <nom> -debugToken <jeton>`, plus
-`-openURL projecteur://item/<id>` (ou `play/<id>`), `-debugTab discover`, `-debugLibrary Movie` (ou `Series`),
+`-openURL projecteur://item/<id>` (ou `play/<id>`), `-debugTab discover`, `-debugLibrary Movie` (ou `Series`), `-debugOpenLatest Movie` (ou `Series`), `-debugOpenTrending YES`,
 `-seerr http://localhost:5055 -debugSeerrPassword <mdp>`, `-debugDownload <id>`.

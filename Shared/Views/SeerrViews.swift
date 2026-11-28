@@ -244,7 +244,7 @@ struct SeerrHeroPage: View {
                 Button { open(media) } label: {
                     Label("En savoir plus", systemImage: "info.circle.fill")
                         .font(.headline)
-                        .frame(minWidth: 180, minHeight: 34)
+                        .frame(maxWidth: 260, minHeight: 34)
                 }
                 .buttonStyle(.glass)
                 .glassLabel()
@@ -265,8 +265,7 @@ struct SeerrHeroPage: View {
             }
             if let vote = media.voteAverage, vote > 0 {
                 Text("•").foregroundStyle(.secondary)
-                Label(vote.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
-                    .labelStyle(StarLabel())
+                TMDBScore(percent: Int((vote * 10).rounded()))
             }
         }
         .font(.subheadline.weight(.medium))
@@ -298,16 +297,6 @@ struct SeerrHeroPage: View {
         .controlSize(.large)
         .disabled(!available && (requested || media.status >= 2))
         .accessibilityLabel(available ? "Regarder" : requested || media.status >= 2 ? "Déjà demandé" : "Demander")
-    }
-}
-
-/// L'étoile jaune devant la note.
-private struct StarLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) {
-            configuration.icon.foregroundStyle(.yellow)
-            configuration.title
-        }
     }
 }
 
@@ -451,7 +440,6 @@ struct SeerrDetailView: View {
     @State private var details: SeerrMedia?
     @State private var similar: [SeerrMedia] = []
     @State private var recommended: [SeerrMedia] = []
-    @State private var scores: SeerrRatings?
     @State private var requested = false
     @State private var chosen: Set<Int> = []
     @State private var error: String?
@@ -469,7 +457,7 @@ struct SeerrDetailView: View {
             VStack(alignment: .leading, spacing: Metrics.spacing * 2.5) {
                 DetailHero(poster: shown.posterLarge, backdrop: shown.backdrop, title: shown.displayTitle,
                            genres: (shown.genres ?? []).map(\.name), certification: shown.certification,
-                           overview: shown.overview, facts: facts, ratings: ratings) {
+                           overview: shown.overview, facts: facts, score: score) {
                     if available {
                         DetailButton(title: "Regarder", symbol: "play.fill") {
                             Task { if let id = shown.mediaInfo?.jellyfinMediaId, let item = try? await jellyfin.item(id) { open(item) } }
@@ -502,7 +490,7 @@ struct SeerrDetailView: View {
                     }
                 }
                 ProvidersList(providers: shown.streamingProviders)
-                AboutShelf(title: shown.displayTitle, genres: (shown.genres ?? []).map(\.name), overview: shown.overview, ratings: ratings)
+                AboutShelf(title: shown.displayTitle, genres: (shown.genres ?? []).map(\.name), overview: shown.overview, score: score, votes: shown.voteCount)
                 TagChips(tags: (shown.keywords ?? []).map(\.name))
                 InfoList(rows: info)
             }
@@ -523,8 +511,7 @@ struct SeerrDetailView: View {
             chosen = Set(shown.requestableSeasons.map(\.seasonNumber))
             async let similar = try? seerr.related(shown, "similar")
             async let recommended = try? seerr.related(shown, "recommendations")
-            async let scores = seerr.ratings(shown)
-            (self.similar, self.recommended, self.scores) = await (similar ?? [], recommended ?? [], scores)
+            (self.similar, self.recommended) = await (similar ?? [], recommended ?? [])
         }
     }
 
@@ -538,15 +525,7 @@ struct SeerrDetailView: View {
         ].compactMap(\.self)
     }
 
-    /// TMDB, Rotten Tomatoes (critiques et public) et IMDb, quand on les a.
-    private var ratings: [Rating] {
-        [
-            shown.voteAverage.flatMap { $0 > 0 ? Rating(source: "TMDB", value: "\(Int($0 * 10)) %", color: Color(hex: 0x90CEA1)) : nil },
-            scores?.rt?.criticsScore.map { Rating(source: "Critiques", value: "\($0) %", color: Color(hex: 0xFA6E59)) },
-            scores?.rt?.audienceScore.map { Rating(source: "Public", value: "\($0) %", color: Color(hex: 0xFFB238)) },
-            scores?.imdb?.criticsScore.map { Rating(source: "IMDb", value: $0.formatted(.number.precision(.fractionLength(1))), color: Color(hex: 0xF5C518)) },
-        ].compactMap(\.self)
-    }
+    private var score: Int? { shown.voteAverage.flatMap { $0 > 0 ? Int(($0 * 10).rounded()) : nil } }
 
     private var info: [(label: String, value: String)] {
         let companies = (shown.kind == "tv" ? shown.networks : shown.productionCompanies) ?? []

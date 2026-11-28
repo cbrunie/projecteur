@@ -153,7 +153,6 @@ struct HeroPage: View {
     var inset: CGFloat = 0
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
-    @State private var favorite: Bool?
     #if !os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -192,12 +191,8 @@ struct HeroPage: View {
                 #endif
 
             HStack(spacing: 12) {
-                PlayButton(item: item, prominent: false)
-                let isFavorite = favorite ?? (item.userData?.isFavorite == true)
-                RoundButton(symbol: isFavorite ? "checkmark" : "plus", label: isFavorite ? "Retirer des favoris" : "Ajouter aux favoris") {
-                    favorite = !isFavorite
-                    Task { try? await jellyfin.setFavorite(item.id, !isFavorite) }
-                }
+                PlayButton(item: item, prominent: false).frame(maxWidth: 300)
+                ItemMenuButton(item: item)
             }
         }
         .padding(.leading, inset)
@@ -242,9 +237,11 @@ struct PlayButton: View {
                     ProgressView(value: progress).tint(.white).frame(width: 70)
                     Text((target.runtime - target.resumeSeconds).duration).monospacedDigit()
                 }
-                .frame(minWidth: 170, minHeight: 34)
+                .frame(maxWidth: .infinity, minHeight: 34)
+            } else if prominent {
+                Label(label, systemImage: "play.fill").frame(minWidth: 120)
             } else {
-                Label(label, systemImage: "play.fill").frame(minWidth: prominent ? 120 : 170, minHeight: prominent ? nil : 34)
+                Label(label, systemImage: "play.fill").lineLimit(1).frame(maxWidth: .infinity, minHeight: 34)
             }
         }
         .disabled(target == nil)

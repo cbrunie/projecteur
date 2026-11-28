@@ -55,13 +55,6 @@ struct Seerr {
             return related
         }
     }
-
-    /// Rotten Tomatoes et IMDb, quand Seerr les connaît.
-    func ratings(_ media: SeerrMedia) async -> SeerrRatings? {
-        if media.kind == "movie" { return try? await get("movie/\(media.id)/ratingscombined") }
-        guard let rt: SeerrRatings.Tomatoes = try? await get("tv/\(media.id)/ratings") else { return nil }
-        return SeerrRatings(rt: rt, imdb: nil)
-    }
     func studio(_ id: Int) async throws -> SeerrCompany { try await get("studio/\(id)") }
 
     func search(_ query: String) async throws -> [SeerrMedia] {
@@ -116,6 +109,7 @@ struct SeerrMedia: Decodable, Identifiable, Hashable {
     let releaseDate: String?
     let firstAirDate: String?
     let voteAverage: Double?
+    let voteCount: Int?
     /// Dans les listes de découverte : les genres, à nommer avec `genres(_:)`.
     let genreIds: [Int]?
     let mediaInfo: Info?
@@ -273,19 +267,4 @@ struct SeerrMedia: Decodable, Identifiable, Hashable {
     var poster: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w500" + $0) } }
     var posterLarge: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w780" + $0) } }
     var backdrop: URL? { backdropPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w1280" + $0) } }
-}
-
-/// Les notes de Rotten Tomatoes et d'IMDb, via Seerr.
-struct SeerrRatings: Decodable {
-    let rt: Tomatoes?
-    let imdb: IMDb?
-
-    struct Tomatoes: Decodable {
-        let criticsScore: Int?
-        let audienceScore: Int?
-    }
-
-    struct IMDb: Decodable {
-        let criticsScore: Double?
-    }
 }

@@ -2,11 +2,44 @@ import SwiftUI
 
 // Les pièces des fiches de film et de série, communes à Jellyfin et à Seerr.
 
-/// Une note : « TMDB 79 % », « IMDb 6,1 », « Critiques 81 % ».
-struct Rating: Hashable {
-    let source: String
-    let value: String
-    var color: Color = .white
+/// Le logo de TMDB : « TM » et « DB » sur deux lignes, chacun avec sa pastille, aux couleurs de TMDB.
+struct TMDBBadge: View {
+    var height: CGFloat = 14
+
+    var body: some View {
+        let gradient = LinearGradient(colors: [Color(hex: 0x90CEA1), Color(hex: 0x01B4E4)], startPoint: .leading, endPoint: .trailing)
+        VStack(alignment: .leading, spacing: height * 0.1) {
+            HStack(spacing: height * 0.12) {
+                Text("TM").font(.system(size: height * 0.46, weight: .black))
+                Capsule().frame(width: height * 1.0, height: height * 0.34)
+            }
+            HStack(spacing: height * 0.12) {
+                Capsule().frame(width: height * 0.8, height: height * 0.34)
+                Text("DB").font(.system(size: height * 0.46, weight: .black))
+            }
+        }
+        .foregroundStyle(gradient)
+        .frame(height: height)
+        .accessibilityElement()
+        .accessibilityLabel("Note TMDB")
+    }
+}
+
+/// La couleur d'une note : vert au-dessus de 70 %, orange au-dessus de 50 %, rouge en dessous.
+func scoreColor(_ percent: Int) -> Color {
+    percent >= 70 ? Color(hex: 0x6BCB77) : percent >= 50 ? Color(hex: 0xF2994A) : Color(hex: 0xEB5757)
+}
+
+/// « [TMDB] 72 % »
+struct TMDBScore: View {
+    let percent: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            TMDBBadge()
+            Text("\(percent) %")
+        }
+    }
 }
 
 /// L'en-tête d'une fiche : l'affiche en grand, le logo ou le titre et les genres posés dessus ;
@@ -20,7 +53,8 @@ struct DetailHero<Actions: View>: View {
     var certification: String? = nil
     var overview: String? = nil
     var facts: [String] = []
-    var ratings: [Rating] = []
+    /// La note TMDB, en pourcentage.
+    var score: Int? = nil
     @ViewBuilder var actions: Actions
 
     @State private var expanded = false
@@ -58,7 +92,9 @@ struct DetailHero<Actions: View>: View {
                     .padding(.horizontal, Metrics.margin)
                 }
 
+            // Le bouton principal prend la place qui reste : la rangée ne dépasse jamais l'écran.
             HStack(spacing: 12) { actions }
+                .frame(maxWidth: 520)
                 .padding(.horizontal, Metrics.margin)
 
             VStack(alignment: .leading, spacing: 12) {
@@ -102,17 +138,12 @@ struct DetailHero<Actions: View>: View {
             .shadow(color: .black.opacity(0.6), radius: 8)
     }
 
-    /// « 2024 • 1 h 7 [16+] TMDB 79 % IMDb 6,1 »
+    /// « 2024 • 1 h 7 [16+] [TMDB] 79 % »
     private var factsRow: some View {
         HStack(spacing: 10) {
             if !facts.isEmpty { Text(facts.joined(separator: " • ")) }
             if let certification { Badge(text: certification) }
-            ForEach(ratings, id: \.self) { rating in
-                HStack(spacing: 3) {
-                    Text(rating.source).font(.caption2.weight(.heavy)).foregroundStyle(rating.color)
-                    Text(rating.value)
-                }
-            }
+            if let score { TMDBScore(percent: score) }
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.secondary)
@@ -140,7 +171,7 @@ struct DetailButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: symbol).font(.headline).frame(minWidth: 170, minHeight: 34)
+            Label(title, systemImage: symbol).font(.headline).lineLimit(1).frame(maxWidth: .infinity, minHeight: 34)
         }
         .buttonStyle(.glass)
         .glassLabel()
@@ -152,11 +183,14 @@ struct DetailButton: View {
 struct RoundButton: View {
     let symbol: String
     let label: String
+    /// Une couleur d'état (le vert de « vu ») ; sinon le blanc des boutons de verre.
+    var color: Color? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.headline).frame(width: 34, height: 34)
+                .foregroundStyle(color ?? .white)
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
@@ -164,6 +198,56 @@ struct RoundButton: View {
         .controlSize(.large)
         .accessibilityLabel(label)
     }
+}
+
+/// Le bouton ☰ d'un titre Jellyfin : favori, vu et téléchargement en tête, puis les autres actions.
+struct ItemMenuButton: View {
+    let item: Item
+    @Environment(\.jellyfin) private var jellyfin
+
+    var body: some View {
+        let favorite = item.userData?.isFavorite == true
+        Menu {
+            ControlGroup {
+                Button(favorite ? "Retirer" : "Favoris", systemImage: favorite ? "heart.fill" : "heart") {
+                    Task { try? await jellyfin.setFavorite(item.id, !favorite); refresh() }
+                }
+                Button(item.played ? "Non vu" : "Vu", systemImage: item.played ? "checkmark.circle.fill" : "checkmark.circle") {
+                    Task { try? await jellyfin.setPlayed(item.id, !item.played); refresh() }
+                }
+                #if !os(tvOS)
+                if !item.isFolder {
+                    if Downloads.shared.entry(item.id) == nil {
+                        Button("Télécharger", systemImage: "arrow.down.circle") { Task { await Downloads.shared.start(item, with: jellyfin) } }
+                    } else {
+                        Button("Supprimer", systemImage: "trash") { Downloads.shared.delete(item.id) }
+                    }
+                }
+                #endif
+            }
+            if !item.isFolder {
+                Button("Lire depuis le début", systemImage: "arrow.counterclockwise") {
+                    PlayerController.play(item, with: jellyfin, fromStart: true)
+                }
+            }
+            if item.type == "Series" {
+                Button(item.played ? "Marquer la série comme non vue" : "Marquer la série comme vue",
+                       systemImage: item.played ? "eye.slash" : "eye") {
+                    Task { try? await jellyfin.setPlayed(item.id, !item.played); refresh() }
+                }
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal")
+                .font(.headline)
+                .frame(width: 50, height: 50)
+                .glassEffect(.regular.interactive(), in: .circle)
+        }
+        .foregroundStyle(.white)
+        .accessibilityLabel("Actions")
+    }
+
+    /// Les pages se rechargent comme après une lecture.
+    private func refresh() { NotificationCenter.default.post(name: .playbackEnded, object: nil) }
 }
 
 /// Un membre de la distribution : sa photo ronde, son nom, son rôle.
@@ -235,7 +319,7 @@ struct EpisodeCard: View {
                         .lineLimit(3, reservesSpace: true)
                     HStack {
                         if item.runtime > 0 { Label(item.runtime.duration, systemImage: "clock") }
-                        if item.played { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brand) }
+                        if item.played { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                         Spacer()
                         Menu { ItemActions(item: item) } label: {
                             Image(systemName: "ellipsis").frame(width: 30, height: 24)
@@ -254,12 +338,14 @@ struct EpisodeCard: View {
     }
 }
 
-/// « À propos » : le titre, les genres et le résumé dans une carte, puis une carte par note.
+/// « À propos » : le titre, les genres et le résumé dans une carte, puis la note TMDB.
 struct AboutShelf: View {
     let title: String
     let genres: [String]
     let overview: String?
-    let ratings: [Rating]
+    let score: Int?
+    /// Le nombre de votes, quand on le connaît (Seerr).
+    var votes: Int? = nil
 
     var body: some View {
         Shelf(title: "À propos") {
@@ -272,12 +358,16 @@ struct AboutShelf: View {
             .padding(16)
             .frame(width: Metrics.landscape * 1.1, height: 150, alignment: .topLeading)
             .background(Color.base200, in: .rect(cornerRadius: Metrics.corner))
-            ForEach(ratings, id: \.self) { rating in
-                VStack(spacing: 4) {
-                    Text(rating.value).font(.display(30, relativeTo: .title)).foregroundStyle(rating.color)
-                    Text(rating.source).font(.caption).foregroundStyle(.secondary)
+            // Comme les cartes de notes de JellyTV : le logo, le pourcentage en grand, les votes.
+            if let score {
+                VStack(spacing: 10) {
+                    TMDBBadge(height: 30)
+                    Text("\(score) %").font(.display(32, relativeTo: .title)).foregroundStyle(scoreColor(score))
+                    Text(votes.map { $0.formatted(.number.notation(.compactName)) + " votes" } ?? "TMDB")
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .frame(width: 150, height: 150)
+                .padding(12)
+                .frame(width: 140, height: 150)
                 .background(Color.base200, in: .rect(cornerRadius: Metrics.corner))
             }
         }

@@ -27,7 +27,7 @@ struct DetailView: View {
                 ItemShelf(title: "Similaires", items: similar)
                 cast
                 if shown.type == "Movie" || isSeries || shown.type == "Episode" {
-                    AboutShelf(title: shown.title, genres: shown.genres ?? [], overview: shown.overview, ratings: ratings)
+                    AboutShelf(title: shown.title, genres: shown.genres ?? [], overview: shown.overview, score: score)
                 }
                 TagChips(tags: shown.tags ?? [])
                 InfoList(rows: info)
@@ -53,25 +53,9 @@ struct DetailView: View {
         DetailHero(poster: jellyfin.poster(shown), backdrop: jellyfin.backdrop(shown), logo: jellyfin.logo(shown),
                    title: shown.type == "Episode" ? shown.seriesName ?? shown.title : shown.title,
                    genres: shown.genres ?? [], certification: shown.officialRating,
-                   overview: shown.overview, facts: facts, ratings: ratings) {
-            if !shown.isFolder || isSeries {
-                PlayButton(item: shown, prominent: false)
-                RoundButton(symbol: shown.played ? "checkmark.circle.fill" : "checkmark", label: shown.played ? "Marquer non vu" : "Marquer vu") {
-                    toggle(played: true)
-                }
-            }
-            RoundButton(symbol: shown.userData?.isFavorite == true ? "heart.fill" : "heart",
-                        label: shown.userData?.isFavorite == true ? "Retirer des favoris" : "Ajouter aux favoris") {
-                toggle(played: false)
-            }
-            #if !os(tvOS)
-            if !shown.isFolder {
-                DownloadButton(item: shown)
-                    .font(.headline)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
-            }
-            #endif
+                   overview: shown.overview, facts: facts, score: score) {
+            if !shown.isFolder || isSeries { PlayButton(item: shown, prominent: false) }
+            ItemMenuButton(item: shown)
         }
     }
 
@@ -88,12 +72,8 @@ struct DetailView: View {
         ].compactMap(\.self).filter { !$0.isEmpty }
     }
 
-    private var ratings: [Rating] {
-        [
-            shown.communityRating.map { Rating(source: "★", value: $0.formatted(.number.precision(.fractionLength(1))), color: .yellow) },
-            shown.criticRating.map { Rating(source: "Critiques", value: "\(Int($0)) %", color: Color(hex: 0xFA6E59)) },
-        ].compactMap(\.self)
-    }
+    /// La note de la communauté, celle de TMDB, sur 100.
+    private var score: Int? { shown.communityRating.flatMap { $0 > 0 ? Int(($0 * 10).rounded()) : nil } }
 
     // MARK: Saisons
 
@@ -178,7 +158,7 @@ struct DetailView: View {
     private var info: [(label: String, value: String)] {
         let studios = (shown.studios ?? []).compactMap(\.name)
         return [
-            studios.isEmpty ? nil : ("Studio", studios.joined(separator: ", ")),
+            studios.isEmpty ? nil : ("Studio", studios.prefix(3).joined(separator: ", ")),
             shown.premiereDate?.longDate.map { (shown.type == "Series" ? "Première diffusion" : "Date de sortie", $0) },
             shown.officialRating.map { ("Évaluation de l'âge", $0) },
             shown.runtime > 0 && !isSeries ? ("Durée", shown.runtime.duration) : nil,
@@ -204,14 +184,5 @@ struct DetailView: View {
             children = (try? await jellyfin.items(["parentId": item.id, "recursive": "false", "sortBy": "ProductionYear,SortName"])) ?? []
         }
         if item.type == "Movie" || isSeries { similar = (try? await jellyfin.similar(item.id)) ?? [] }
-    }
-
-    private func toggle(played: Bool) {
-        let target = shown
-        Task {
-            if played { try? await jellyfin.setPlayed(target.id, !target.played) }
-            else { try? await jellyfin.setFavorite(target.id, target.userData?.isFavorite != true) }
-            await load()
-        }
     }
 }
