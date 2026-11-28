@@ -1,13 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// La grille d'affiches de la bibliothèque sur Apple TV, avec la réglette native de tvOS à droite
-/// (les lettres, réduites à des points). SwiftUI ne la dessine que pour une liste : la grille est
-/// une `UICollectionView`, ses cases restent nos vignettes SwiftUI.
+/// La grille d'affiches de la bibliothèque sur Apple TV : d'un seul tenant, ou en sections titrées
+/// (les lettres, les années, les notes). Une `UICollectionView` plutôt qu'une grille SwiftUI : tvOS
+/// garde l'onglet à l'écran quand elle défile. Ses cases restent nos vignettes SwiftUI.
 struct IndexedPosterGrid: UIViewRepresentable {
-    let items: [Item]
-    /// Chaque lettre et la première affiche qui y commence ; vide, pas de réglette.
-    let index: [(letter: String, item: Int)]
+    /// Une section sans titre : la grille d'un seul tenant.
+    let sections: [(title: String?, items: [Item])]
     let size: CGFloat
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
@@ -20,11 +19,12 @@ struct IndexedPosterGrid: UIViewRepresentable {
         layout.minimumLineSpacing = Metrics.spacing
         // Le titre et l'année sous l'affiche, et la place du soulèvement au focus.
         layout.itemSize = CGSize(width: size, height: size * 1.5 + Metrics.cardLift * 2 + 8 + 80)
-        layout.sectionInset = UIEdgeInsets(top: 0, left: Metrics.margin, bottom: Metrics.margin, right: Metrics.margin)
+        layout.sectionInset = UIEdgeInsets(top: 0, left: Metrics.margin, bottom: Metrics.spacing, right: Metrics.margin)
         let view = UICollectionView(frame: .zero, collectionViewLayout: layout)
         view.backgroundColor = .clear
         view.clipsToBounds = false
         view.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "poster")
+        view.register(Header.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "header")
         view.dataSource = context.coordinator
         view.delegate = context.coordinator
         return view
@@ -32,20 +32,26 @@ struct IndexedPosterGrid: UIViewRepresentable {
 
     func updateUIView(_ view: UICollectionView, context: Context) {
         context.coordinator.grid = self
+        (view.collectionViewLayout as? UICollectionViewFlowLayout)?.headerReferenceSize =
+            sections.first?.title == nil ? .zero : CGSize(width: 0, height: 70)
         view.reloadData()
     }
 
     final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegate {
         var grid: IndexedPosterGrid?
 
-        func collectionView(_ view: UICollectionView, numberOfItemsInSection section: Int) -> Int { grid?.items.count ?? 0 }
+        func numberOfSections(in view: UICollectionView) -> Int { grid?.sections.count ?? 0 }
+
+        func collectionView(_ view: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+            grid?.sections[section].items.count ?? 0
+        }
 
         func collectionView(_ view: UICollectionView, cellForItemAt path: IndexPath) -> UICollectionViewCell {
             let cell = view.dequeueReusableCell(withReuseIdentifier: "poster", for: path)
             if let grid {
                 // L'environnement SwiftUI ne traverse pas la grille UIKit : on le redonne à chaque case.
                 cell.contentConfiguration = UIHostingConfiguration {
-                    ItemCard(item: grid.items[path.item], size: grid.size)
+                    ItemCard(item: grid.sections[path.section].items[path.item], size: grid.size)
                         .environment(\.jellyfin, grid.jellyfin)
                         .environment(\.openItem, grid.open)
                 }
@@ -54,27 +60,33 @@ struct IndexedPosterGrid: UIViewRepresentable {
             return cell
         }
 
+        func collectionView(_ view: UICollectionView, viewForSupplementaryElementOfKind kind: String,
+                            at path: IndexPath) -> UICollectionReusableView {
+            let header = view.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "header", for: path)
+            (header as? Header)?.label.text = grid?.sections[path.section].title
+            return header
+        }
+
         /// Le focus va au bouton de la vignette, pas à la case qui l'entoure.
         func collectionView(_ view: UICollectionView, canFocusItemAt path: IndexPath) -> Bool { false }
-
-        func indexTitles(for view: UICollectionView) -> [String]? {
-            guard let index = grid?.index, !index.isEmpty else { return nil }
-            return index.map(\.letter)
-        }
-
-        func collectionView(_ view: UICollectionView, indexPathForIndexTitle title: String, at position: Int) -> IndexPath {
-            IndexPath(item: grid?.index[position].item ?? 0, section: 0)
-        }
     }
 
-    /// La première affiche de chaque lettre, dans l'ordre de la grille ; « # » hors de l'alphabet.
-    static func index(_ items: [Item]) -> [(letter: String, item: Int)] {
-        var found: [(letter: String, item: Int)] = []
-        for (position, item) in items.enumerated() {
-            let first = item.title.first.map { String($0).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).uppercased() } ?? "#"
-            let letter = first.first?.isLetter == true ? first : "#"
-            if !found.contains(where: { $0.letter == letter }) { found.append((letter, position)) }
+    /// Le titre d'une section : la lettre, l'année, la note, comme les titres des rayons.
+    final class Header: UICollectionReusableView {
+        let label = UILabel()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            label.font = .systemFont(ofSize: Metrics.shelfTitle, weight: .bold)
+            label.textColor = .white
+            label.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.margin),
+                label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            ])
         }
-        return found
+
+        required init?(coder: NSCoder) { fatalError() }
     }
 }

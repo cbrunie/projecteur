@@ -94,12 +94,15 @@ struct LibraryView: View {
     /// Choisir de nouveau le tri en cours l'inverse, comme dans l'app TV.
     @AppStorage private var ascending: Bool
     @State private var genre: String?
+    /// Sur Apple TV, par titre, année ou note : la grille d'un seul tenant, ou en sections.
+    @AppStorage private var sectioned: Bool
 
     init(type: String, title: String) {
         self.type = type
         self.title = title
         _sort = AppStorage(wrappedValue: .name, "sort-\(type)")
         _ascending = AppStorage(wrappedValue: true, "ascending-\(type)")
+        _sectioned = AppStorage(wrappedValue: false, "sectioned-\(type)")
     }
 
     enum Sort: String, CaseIterable {
@@ -192,13 +195,26 @@ struct LibraryView: View {
             .padding(.top, 40)
             Group {
                 if loaded {
-                    // La grille UIKit, pour la réglette native ; par titre seulement, comme ses lettres.
-                    IndexedPosterGrid(items: items, index: sort == .name && ascending ? IndexedPosterGrid.index(items) : [],
-                                      size: Self.tvPoster)
+                    IndexedPosterGrid(sections: groups, size: Self.tvPoster)
                 } else {
                     ScrollView { SkeletonGrid(count: 24).padding(.vertical) }
                 }
             }
+            // Grille ou sections, en haut à droite, au niveau de l'onglet ; rien à regrouper par ajout.
+            .overlay(alignment: .topTrailing) {
+                if sort != .added {
+                    Button { sectioned.toggle() } label: {
+                        Label(sectioned ? "Sections" : "Grille", systemImage: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3")
+                            .font(.system(size: 24, weight: .medium))
+                    }
+                    .buttonStyle(.glass)
+                    .padding(.trailing, Metrics.margin)
+                    // À hauteur de l'onglet ; on l'atteint en montant depuis la colonne de droite.
+                    .offset(y: -66)
+                }
+            }
+            // Le bouton et la grille ensemble : en haut de la grille, « haut » va au bouton, pas à la barre.
+            .focusSection()
             // Un quart de l'écart avec la liste en moins : la place va aux affiches.
             .padding(.leading, -20)
         }
@@ -214,6 +230,26 @@ struct LibraryView: View {
     }
 
     #if os(tvOS)
+    /// La grille d'un seul tenant, ou des sections qui se suivent dans l'ordre du tri : la lettre,
+    /// l'année, la note (arrondie à l'unité).
+    private var groups: [(title: String?, items: [Item])] {
+        guard sectioned, sort != .added else { return [(nil, items)] }
+        var found: [(title: String?, items: [Item])] = []
+        for item in items {
+            let title: String
+            switch sort {
+            case .name:
+                let first = item.title.first.map { String($0).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).uppercased() } ?? "#"
+                title = first.first?.isLetter == true ? first : "#"
+            case .year: title = item.productionYear.map(String.init) ?? "Sans année"
+            case .rating: title = item.communityRating.map { "★ \(Int($0))" } ?? "Sans note"
+            case .added: title = ""
+            }
+            if found.last?.title == title { found[found.count - 1].items.append(item) } else { found.append((title, [item])) }
+        }
+        return found
+    }
+
     /// Six affiches par ligne, aussi grandes que la place le permet.
     static let tvPoster: CGFloat = 186
 
