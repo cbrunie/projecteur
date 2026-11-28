@@ -13,6 +13,7 @@ enum Metrics {
     static let shelfTitle: CGFloat = 34
     /// Ce que le premier rayon de l’accueil recouvre de l’en-tête plein écran.
     static let heroPeek: CGFloat = 300
+    static let heroTitle: CGFloat = 76
     #else
     /// iPad et Mac : en-têtes alignés à gauche, vignettes plus grandes.
     static let wide = Screen.isWide
@@ -23,6 +24,7 @@ enum Metrics {
     static let corner: CGFloat = wide ? 14 : 10
     static let shelfTitle: CGFloat = wide ? 24 : 20
     static let heroPeek: CGFloat = 0
+    static let heroTitle: CGFloat = wide ? 46 : 34
     #endif
 }
 

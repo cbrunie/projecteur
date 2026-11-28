@@ -77,9 +77,10 @@ struct DiscoverView: View {
             .padding(.bottom, Metrics.margin)
         }
         .fullBleed(!trending.isEmpty)
-        // Le titre n'apparaît dans la barre qu'une fois l'en-tête dépassé.
-        .titleAfterHeader("Découvrir")
         #if !os(tvOS)
+        // Le titre n'apparaît dans la barre qu'une fois l'en-tête dépassé ; sur Apple TV, il s'écrirait
+        // en grand sur l'en-tête, comme nulle part sur l'accueil.
+        .titleAfterHeader("Découvrir")
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         // Mes demandes, en haut à droite.
         .toolbar {
@@ -192,7 +193,8 @@ struct SeerrHeroPage: View {
                    info: [media.kind == "movie" ? "Film" : "Série"] + (media.genreIds ?? []).prefix(2).compactMap { genres[$0] },
                    score: media.voteAverage.flatMap { $0 > 0 ? Int(($0 * 10).rounded()) : nil },
                    overview: media.overview, inset: inset, open: { open(media) }) {
-            Text(media.displayTitle).font(.display(Metrics.wide ? 46 : 34, relativeTo: .largeTitle))
+            // À la taille du titre de l'accueil quand le film n'a pas de logo.
+            Text(media.displayTitle).font(.display(Metrics.heroTitle, relativeTo: .largeTitle))
                 .multilineTextAlignment(Metrics.wide ? .leading : .center).lineLimit(2)
                 .shadow(color: .black.opacity(0.6), radius: 8)
         } actions: {
