@@ -5,9 +5,9 @@
 Projecteur ne collecte aucune donnée personnelle.
 
 - Projecteur ne contient ni publicité, ni outil de mesure d'audience, ni SDK tiers.
-- L'app communique uniquement avec le serveur Jellyfin (et, si tu l'ajoutes, le serveur Seerr) dont tu saisis l'adresse. Ces serveurs sont les tiens (ou ceux de la personne qui les héberge) : nous n'y avons pas accès.
-- Les affiches de la section « Découvrir » (Seerr) sont chargées depuis image.tmdb.org, le service d'images de The Movie Database.
-- Tes identifiants de session sont conservés dans le trousseau (Keychain) de ton appareil. Tes préférences et tes téléchargements restent sur l'appareil.
+- L'app communique uniquement avec le serveur Jellyfin, et le serveur Jellyseerr ou Overseerr facultatif, dont tu saisis l'adresse. Ces serveurs sont les tiens (ou ceux de la personne qui les héberge) : nous n'y avons pas accès.
+- Les affiches des titres absents de ton serveur viennent de TMDB, et les vignettes des bandes-annonces de YouTube. Elles sont chargées sans aucune donnée personnelle ; les bandes-annonces s'ouvrent dans YouTube ou Safari, hors de l'app.
+- Ton jeton de session est conservé dans le trousseau (Keychain) de ton appareil. Tes préférences, ton historique de recherche et tes téléchargements restent sur l'appareil ; les réponses des serveurs gardées en cache sont effacées à la déconnexion.
 - Aucune donnée n'est vendue, partagée ni envoyée au développeur.
 
 Contact : https://github.com/cbrunie/projecteur/issues
@@ -16,7 +16,7 @@ Contact : https://github.com/cbrunie/projecteur/issues
 
 # Projecteur — Privacy Policy
 
-Projecteur does not collect any personal data. It has no ads, analytics or third-party SDKs. The app only talks to the Jellyfin server (and, if you add one, the Seerr server) whose address you enter; we have no access to them. Posters in the "Découvrir" (Seerr) section are loaded from image.tmdb.org, The Movie Database's image service. Your session tokens are stored in the device Keychain; preferences and downloads stay on the device. No data is sold, shared or sent to the developer.
+Projecteur does not collect any personal data. It has no ads, analytics or third-party SDKs. The app only talks to the Jellyfin server, and the optional Jellyseerr or Overseerr server, whose addresses you enter; we have no access to them. Artwork for titles that are not on your server comes from TMDB, and trailer thumbnails from YouTube, loaded without any personal data; trailers open in YouTube or Safari, outside the app. Your session token is stored in the device Keychain; preferences, search history and downloads stay on the device, and cached server responses are erased when you sign out. No data is sold, shared or sent to the developer.
 
 Contact: https://github.com/cbrunie/projecteur/issues
 
@@ -24,16 +24,14 @@ Contact: https://github.com/cbrunie/projecteur/issues
 
 # Apple TV Privacy Policy
 
-Champ texte de la page tvOS dans App Store Connect (l'Apple TV ne peut pas ouvrir de lien, Apple demande le texte lui-même) :
+Champ texte de la page tvOS (l'Apple TV ne peut pas ouvrir de lien, Apple demande le texte lui-même) :
 
 ```
 Projecteur does not collect any personal data.
 
-Projecteur has no ads, analytics or third-party SDKs. The app only communicates with the Jellyfin server (and, if you add one, the Seerr server) whose address you enter. Those servers belong to you or to whoever hosts them; the developer has no access to them.
+Projecteur has no ads, analytics or third-party SDKs. The app only communicates with the Jellyfin server, and the optional Jellyseerr or Overseerr server, whose addresses you enter. Those servers belong to you or to whoever hosts them; the developer has no access to them. Artwork for titles that are not on your server is loaded from TMDB without any personal data.
 
-Posters in the Discover section are loaded from image.tmdb.org (The Movie Database).
-
-Your session tokens are stored in the Keychain of your Apple TV. Your preferences stay on the device.
+Your session token is stored in the Keychain of your Apple TV. Your preferences stay on the device and are erased when you sign out.
 
 No data is sold, shared or sent to the developer.
 
