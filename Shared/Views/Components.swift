@@ -65,19 +65,29 @@ struct Browser<Root: View>: View {
 
     var body: some View {
         let path = path ?? $own
+        // Donnée à chaque page, pas seulement à la pile : sur Apple TV, les pages poussées ne
+        // l'héritaient pas, et une vignette d'une fiche (acteur, similaire) n'ouvrait rien.
+        let open = OpenItem(path: path)
         NavigationStack(path: path) {
             root
                 .pageBackground()
                 .compactTitle()
-                .navigationDestination(for: Item.self) { DetailView(item: $0).pageBackground() }
-                .navigationDestination(for: SeerrMedia.self) { SeerrDetailView(media: $0).pageBackground() }
-                .navigationDestination(for: PersonRoute.self) { PersonView(person: nil, tmdb: $0.tmdb, name: $0.name).pageBackground() }
-                .navigationDestination(for: RequestsRoute.self) { _ in RequestsView().pageBackground().compactTitle(pushed: true) }
+                .environment(\.openItem, open)
+                .navigationDestination(for: Item.self) { DetailView(item: $0).pageBackground().environment(\.openItem, open) }
+                .navigationDestination(for: SeerrMedia.self) { SeerrDetailView(media: $0).pageBackground().environment(\.openItem, open) }
+                .navigationDestination(for: PersonRoute.self) {
+                    PersonView(person: nil, tmdb: $0.tmdb, name: $0.name).pageBackground().environment(\.openItem, open)
+                }
+                .navigationDestination(for: RequestsRoute.self) { _ in
+                    RequestsView().pageBackground().compactTitle(pushed: true).environment(\.openItem, open)
+                }
                 #if !os(tvOS)
-                .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground().compactTitle(pushed: true) }
+                .navigationDestination(for: DownloadsRoute.self) { _ in
+                    DownloadsView().pageBackground().compactTitle(pushed: true).environment(\.openItem, open)
+                }
                 #endif
         }
-        .environment(\.openItem, OpenItem(path: path))
+        .environment(\.openItem, open)
     }
 }
 
