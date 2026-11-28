@@ -58,18 +58,9 @@ struct DetailHero<Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     @State private var expanded = false
-    #if !os(tvOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
 
-    /// Sur iPhone en portrait, l'affiche ; ailleurs, l'image large.
-    private var image: URL? {
-        #if os(tvOS)
-        backdrop ?? poster
-        #else
-        sizeClass == .compact ? poster ?? backdrop : backdrop ?? poster
-        #endif
-    }
+    /// Une scène du film, recadrée : l'affiche porte déjà le titre, qui doublerait le logo posé dessus.
+    private var image: URL? { backdrop ?? poster }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -82,8 +73,8 @@ struct DetailHero<Actions: View>: View {
                         titleView
                         if !genres.isEmpty || certification != nil {
                             HStack(spacing: 8) {
-                                Text(genres.prefix(3).joined(separator: " • "))
-                                if let certification { Badge(text: certification) }
+                                Text(genres.prefix(3).joined(separator: " • ")).lineLimit(1)
+                                if let certification { Badge(text: certification).fixedSize() }
                             }
                             .font(.subheadline.weight(.medium))
                             .shadow(color: .black.opacity(0.6), radius: 6)
@@ -94,7 +85,7 @@ struct DetailHero<Actions: View>: View {
 
             // Le bouton principal prend la place qui reste : la rangée ne dépasse jamais l'écran.
             HStack(spacing: 12) { actions }
-                .frame(maxWidth: 520)
+                .frame(maxWidth: 300)
                 .padding(.horizontal, Metrics.margin)
 
             VStack(alignment: .leading, spacing: 12) {

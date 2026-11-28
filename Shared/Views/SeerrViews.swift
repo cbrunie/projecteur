@@ -251,6 +251,7 @@ struct SeerrHeroPage: View {
                 .controlSize(.large)
                 action
             }
+            .frame(maxWidth: 300)
         }
         .padding(.leading, inset)
     }
@@ -498,6 +499,8 @@ struct SeerrDetailView: View {
         }
         .fullBleed()
         #if !os(tvOS)
+        // Retour et partage en blanc sur l'image, comme JellyTV ; la couleur de marque y changerait avec elle.
+        .tint(.white)
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         .toolbar {
             if let link = URL(string: "https://www.themoviedb.org/\(shown.kind)/\(shown.id)") {

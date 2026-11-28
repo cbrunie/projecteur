@@ -153,18 +153,9 @@ struct HeroPage: View {
     var inset: CGFloat = 0
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
-    #if !os(tvOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
 
-    /// Sur iPhone en portrait, l'affiche remplit mieux qu'une image en 16:9.
-    private var image: URL? {
-        #if os(tvOS)
-        jellyfin.backdrop(item)
-        #else
-        sizeClass == .compact ? jellyfin.poster(item) ?? jellyfin.backdrop(item) : jellyfin.backdrop(item)
-        #endif
-    }
+    /// Une scène, recadrée : l'affiche porte déjà le titre, qui doublerait le logo posé dessus.
+    private var image: URL? { jellyfin.backdrop(item) ?? jellyfin.poster(item) }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -191,7 +182,7 @@ struct HeroPage: View {
                 #endif
 
             HStack(spacing: 12) {
-                PlayButton(item: item, prominent: false).frame(maxWidth: 300)
+                PlayButton(item: item, prominent: false).frame(maxWidth: 230)
                 ItemMenuButton(item: item)
             }
         }

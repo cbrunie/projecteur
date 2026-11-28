@@ -36,6 +36,8 @@ struct DetailView: View {
         }
         .fullBleed()
         #if !os(tvOS)
+        // Retour et partage en blanc sur l'image, comme JellyTV ; la couleur de marque y changerait avec elle.
+        .tint(.white)
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         .toolbar {
             if let link = URL(string: jellyfin.server.absoluteString + "/web/#/details?id=" + shown.id) {
