@@ -17,7 +17,7 @@ struct RequestsView: View {
                         .buttonStyle(.plain)
                         .rowBackground()
                 }
-            } else {
+            } else if seerr != nil {
                 ForEach(0 ..< 8, id: \.self) { _ in
                     HStack(spacing: 14) {
                         RoundedRectangle(cornerRadius: 8).fill(Color.base300).frame(width: 52, height: 78)

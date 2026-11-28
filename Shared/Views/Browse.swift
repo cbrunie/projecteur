@@ -16,7 +16,7 @@ struct LibraryHome: View {
                 #else
                 // Le titre et l'administration sur une ligne, avec de l'air au-dessus.
                 PageTitle("Bibliothèque") {
-                    if isAdmin { HeaderButton("slider.horizontal.3", label: "Administration du serveur") { admin = true } }
+                    if isAdmin { HeaderButton("shield", label: "Admin") { admin = true } }
                 }
                 .padding(.horizontal, Metrics.margin)
                 #endif

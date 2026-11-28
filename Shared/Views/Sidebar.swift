@@ -3,7 +3,7 @@ import SwiftUI
 
 /// iPad et Mac, rangés exactement comme Platine sur Mac (et comme Musique) : la recherche,
 /// l'accueil et Découvrir en haut ; la bibliothèque en section ; les demandes, les
-/// téléchargements et le compte au pied. Les pages n'ont plus de boutons en haut à droite.
+/// téléchargements, l'admin et le compte au pied. Les pages n'ont plus de boutons en haut à droite.
 struct SidebarRoot: View {
     /// Les mêmes identifiants que les onglets de l'iPhone, pour les liens `projecteur://`.
     @Binding var page: String
@@ -25,7 +25,6 @@ struct SidebarRoot: View {
                     row("Films", "film", "movies")
                     row("Séries", "tv", "shows")
                     row("Favoris", "heart", "favorites")
-                    if isAdmin { row("Administration", "slider.horizontal.3", "admin") }
                 }
             }
             // La sélection discrète de Platine et de Musique : un gris, pas un aplat de couleur.
@@ -78,8 +77,10 @@ struct SidebarRoot: View {
     /// Les demandes et les téléchargements, puis le compte, comme le pied de Platine.
     private var footer: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if seerr != nil { footerButton("Demandes", "tray.and.arrow.down", "requests") }
+            footerButton("Demandes", "tray.and.arrow.down", "requests")
             footerButton("Téléchargements", "arrow.down.circle", "downloads")
+            // Le bouclier de JellyTV : l'administration du serveur, pour un admin.
+            if isAdmin { footerButton("Admin", "shield", "admin") }
             Divider().padding(.vertical, 6)
             // Le compte s'ouvre en grand dans la page, pas dans une feuille.
             Button { page = "account" } label: {

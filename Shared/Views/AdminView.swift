@@ -65,7 +65,7 @@ struct AdminView: View {
             }
             .pageBackground()
             .foregroundStyle(.white)
-            .navigationTitle("Administration")
+            .navigationTitle("Admin")
             #if !os(tvOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if showsDone { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } } }
