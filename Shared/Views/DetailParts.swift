@@ -87,9 +87,13 @@ struct DetailHero<Actions: View>: View {
                     }
                     if let credit {
                         #if os(tvOS)
-                        // Une ligne d'information, pas un bouton : la télécommande ne s'y arrête pas.
-                        Text(credit).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
-                            .shadow(color: .black.opacity(0.6), radius: 6)
+                        // Ouvre la page du réalisateur, avec le voile discret du résumé : pas un bouton.
+                        Button { openCredit?() } label: {
+                            Text(credit).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                                .shadow(color: .black.opacity(0.6), radius: 6)
+                        }
+                        .buttonStyle(FocusTextStyle())
+                        .disabled(openCredit == nil)
                         #else
                         Button { openCredit?() } label: {
                             Text(credit).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
