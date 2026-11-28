@@ -51,6 +51,15 @@ final class Downloads: NSObject {
         do {
             // La fiche complète : pistes et sous-titres par défaut servent hors ligne.
             let full = try await jellyfin.item(item.id)
+            if Demo.isDemo(jellyfin.server) {
+                // Mode démo : l'extrait se télécharge tel quel.
+                let (temporary, _) = try await URLSession.shared.download(from: Demo.video(item.id))
+                let path = "Library/Demo-\(item.id).mp4"
+                let file = URL(fileURLWithPath: NSHomeDirectory()).appending(path: path)
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: temporary, to: file)
+                return update(item.id) { $0.item = full; $0.path = path; $0.progress = 1; $0.done = true }
+            }
             let info = try await jellyfin.playbackInfo(full, audio: nil, subtitle: nil)
             guard let source = info.mediaSources.first, let path = source.transcodingUrl,
                   let url = PlayerController.streamURL(path, texts: full.textSubtitles, jellyfin: jellyfin)

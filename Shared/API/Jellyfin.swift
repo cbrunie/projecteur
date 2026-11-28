@@ -280,6 +280,7 @@ nonisolated struct Jellyfin {
 
     func image(_ id: String?, _ type: String = "Primary", width: Int) -> URL? {
         guard let id else { return nil }
+        if Demo.isDemo(server) { return Demo.image(id, type) }
         var components = URLComponents(url: server.appending(path: "Items/\(id)/Images/\(type)"), resolvingAgainstBaseURL: false)!
         components.queryItems = [.init(name: "maxWidth", value: "\(width)"), .init(name: "quality", value: "90")]
         return components.url

@@ -123,21 +123,24 @@ Première version de Projecteur.
 ## Informations pour la vérification (App Review)
 
 - **Connexion requise** : Oui
-- **Identifiant / mot de passe** : (à remplir à la main, un compte Jellyfin de démonstration)
-- **Serveur de démonstration** : il faut une adresse Jellyfin joignable depuis Internet. Si c'est le même Tailscale Funnel que pour Platine, mets ici l'adresse publique et le port ouverts pour Jellyfin.
+- **Identifiant / mot de passe** : `demo` / `demo`
+- **Serveur de démonstration** : aucun à héberger. « demo » dans le champ Serveur ouvre le mode démo intégré
+  (`Shared/API/Demo.swift`) : un faux Jellyfin répondu par l'app, extraits des films libres du Blender Studio
+  servis par Git LFS (`Demo/media`). Le dépôt doit rester public pour que ces fichiers restent joignables.
 - **Notes** (en anglais, les vérificateurs lisent l'anglais) :
 
 ```
 Projecteur is a native client for Jellyfin, an open-source self-hosted media server, with optional Jellyseerr / Overseerr support. Each user connects to their own server; there is no account system run by us.
 
-To review the app, use our demo server:
-1. On the login screen, enter the server address given in the Sign-In Information above in the "Serveur" field.
-2. Enter the username and password provided in the Sign-In Information above.
+To review the app, use the built-in demo mode (no server needed):
+1. On the login screen, type "demo" in the "Serveur" field.
+2. Enter username "demo" and password "demo".
 3. Tap "Lancer la séance" (Sign in).
 
-Discover tab: Jellyseerr is connected on the demo account (Account › Jellyseerr / Overseerr, with the same Jellyfin password).
+The demo library contains short excerpts of the Blender Studio open movies (Tears of Steel, Sintel, Elephants Dream, Big Buck Bunny, CC BY), with English and French subtitles on the films. Downloads for offline viewing work with these excerpts.
+Discover tab: requires the user's own Jellyseerr / Overseerr server, so it is not part of the demo mode.
 Player: tap Lire (Play) on any film; Picture in Picture, AirPlay, audio, subtitles and quality are in the player controls.
-Apple TV: the same server address and credentials work on the tvOS login screen; Quick Connect is also available.
+Apple TV: the same "demo" server and credentials work on the tvOS login screen.
 Trailers open on YouTube outside the app.
 
 The app does not collect any data. All requests go to the servers the user enters. Artwork for titles not on the server comes from TMDB through Seerr.

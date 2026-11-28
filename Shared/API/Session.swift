@@ -71,6 +71,7 @@ final class Session {
     private func serverURL() throws -> URL {
         var text = server.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
+        if text.lowercased() == "demo" { return Demo.server }
         guard let url = URL(string: text), url.host() != nil else { throw URLError(.badURL) }
         return url
     }

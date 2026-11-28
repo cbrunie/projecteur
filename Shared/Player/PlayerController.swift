@@ -140,6 +140,14 @@ final class PlayerController: PlayerBase {
                 playSession = nil
                 texts = saved.textSubtitles
                 playerItem = AVPlayerItem(asset: AVURLAsset(url: file))
+            } else if Demo.isDemo(jellyfin.server) {
+                // Mode démo : l'extrait en MP4 (sous-titres compris), servi par Git LFS.
+                source = item.mediaSources?.first ?? MediaSource(id: item.id, mediaStreams: item.streams, transcodingUrl: nil,
+                                                                 defaultAudioStreamIndex: nil, defaultSubtitleStreamIndex: nil)
+                playSession = nil
+                texts = item.textSubtitles
+                playerItem = AVPlayerItem(asset: AVURLAsset(url: Demo.video(item.id),
+                                                            options: [AVURLAssetOverrideMIMETypeKey: "video/mp4"]))
             } else {
                 let info = try await jellyfin.playbackInfo(item, audio: audio, subtitle: subtitle, maxBitrate: quality)
                 guard let first = info.mediaSources.first, let path = first.transcodingUrl else {
@@ -212,7 +220,9 @@ final class PlayerController: PlayerBase {
     private func selectSubtitle(_ index: Int, in playerItem: AVPlayerItem) async {
         guard let group = try? await playerItem.asset.loadMediaSelectionGroup(for: .legible) else { return }
         let position = texts.firstIndex { $0.index == index }
-        playerItem.select(position.flatMap { group.options.indices.contains($0) ? group.options[$0] : nil }, in: group)
+        // Un MP4 (démo, téléchargement) ajoute une variante « Forced » par langue : on les écarte.
+        let options = AVMediaSelectionGroup.mediaSelectionOptions(from: group.options, withoutMediaCharacteristics: [.containsOnlyForcedSubtitles])
+        playerItem.select(position.flatMap { options.indices.contains($0) ? options[$0] : nil }, in: group)
     }
 
     private func metadata() -> [AVMetadataItem] {
