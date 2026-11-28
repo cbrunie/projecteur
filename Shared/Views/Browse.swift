@@ -11,6 +11,15 @@ struct LibraryHome: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
+                #if os(tvOS)
+                Text("Bibliothèque").font(.largeTitle.bold()).padding(.horizontal, Metrics.margin)
+                #else
+                // Le titre et l'administration sur une ligne, avec de l'air au-dessus.
+                PageTitle("Bibliothèque") {
+                    if isAdmin { HeaderButton("slider.horizontal.3", label: "Administration du serveur") { admin = true } }
+                }
+                .padding(.horizontal, Metrics.margin)
+                #endif
                 VStack(spacing: 0) {
                     NavigationLink(value: LibraryRoute(type: "Movie")) { category("Films", "film") }
                     NavigationLink(value: LibraryRoute(type: "Series")) { category("Séries", "tv") }
@@ -27,13 +36,9 @@ struct LibraryHome: View {
             }
             .padding(.vertical)
         }
-        .navigationTitle("Bibliothèque")
+        .underEmptyBar()
         // Comme les contrôles de la discothèque dans Platine : l'administration du serveur, pour un admin.
-        .toolbar {
-            if isAdmin {
-                Button("Administration du serveur", systemImage: "slider.horizontal.3") { admin = true }
-            }
-        }
+        .titleAfterHeader("Bibliothèque", after: 60)
         .sheet(isPresented: $admin) { AdminView() }
         .task {
             isAdmin = await jellyfin.isAdmin()
@@ -202,6 +207,15 @@ struct SearchView: View {
 
     var body: some View {
         List {
+            #if !os(tvOS)
+            // Le titre et le champ dans la page : de l'air au-dessus, et entre les deux.
+            VStack(alignment: .leading, spacing: 14) {
+                PageTitle("Rechercher")
+                SearchField(text: $text, prompt: "Un film, une série, un épisode…") { remember(query) }
+            }
+            .listRowBackground(Color.clear)
+            .noRowSeparator()
+            #endif
             if query.isEmpty { recentSearches }
             if loadingLibrary, results.isEmpty { skeleton("Dans votre bibliothèque") }
             if !titles.isEmpty {
@@ -256,15 +270,19 @@ struct SearchView: View {
             }
         }
         .pageBackground()
+        #if os(tvOS)
         .navigationTitle("Rechercher")
         .searchable(text: $text, prompt: "Un film, une série, un épisode…")
-        .onSubmit(of: .search) { remember(query) }
+        #else
+        .underEmptyBar()
+        .titleAfterHeader("Rechercher", after: 60)
+        #endif
         .task(id: query) { await search(query) }
     }
 
     private func heading(_ title: String) -> some View {
         Text(title).font(.display(20, relativeTo: .title3))
-            .padding(.top, 12)
+            .padding(.top, 4)
             .listRowBackground(Color.clear)
             .noRowSeparator()
             .accessibilityAddTraits(.isHeader)
