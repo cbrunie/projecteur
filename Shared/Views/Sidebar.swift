@@ -99,13 +99,8 @@ struct TVRoot: View {
             Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
             if seerr != nil {
                 Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
-                Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
-            }
-            if isAdmin {
-                Tab("Admin", systemImage: "shield", value: "admin") { AdminView(showsDone: false) }
             }
             TabSection("Bibliothèque") {
-                Tab("Suivis", systemImage: "heart", value: "following") { Browser { FollowingView() } }
                 Tab("Récemment ajoutés", systemImage: "clock", value: "recent") {
                     Browser {
                         ItemGridPage(title: "Récemment ajoutés", query: ["includeItemTypes": "Movie,Series", "sortBy": "DateCreated",
@@ -114,6 +109,16 @@ struct TVRoot: View {
                 }
                 Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
                 Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
+            }
+            // Le pied du Mac et de l'iPad : séparé du reste par un blanc, sans titre.
+            TabSection("") {
+                Tab("Suivis", systemImage: "heart", value: "following") { Browser { FollowingView() } }
+                if seerr != nil {
+                    Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
+                }
+                if isAdmin {
+                    Tab("Admin", systemImage: "shield", value: "admin") { AdminView(showsDone: false) }
+                }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
