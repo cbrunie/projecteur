@@ -345,3 +345,35 @@ private struct SkeletonPulse: ViewModifier {
             }
     }
 }
+
+extension View {
+    /// Le titre de la barre seulement une fois l'en-tête dépassé : en haut, l'image et son logo suffisent.
+    /// Le titre reste celui de la page pour le bouton retour des pages suivantes.
+    func titleAfterHeader(_ title: String) -> some View { modifier(TitleAfterHeader(title: title)) }
+}
+
+private struct TitleAfterHeader: ViewModifier {
+    let title: String
+    @State private var scrolled = false
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
+            #if !os(tvOS)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title).font(.headline).opacity(scrolled ? 1 : 0)
+                        .animation(.easeOut(duration: 0.2), value: scrolled)
+                }
+            }
+            // Le flou sous la barre seulement une fois l'en-tête dépassé : en haut, l'image reste nette.
+            .scrollEdgeEffectHidden(!scrolled, for: .top)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > geometry.containerSize.height * 0.55
+            } action: { _, past in
+                scrolled = past
+            }
+            #endif
+    }
+}

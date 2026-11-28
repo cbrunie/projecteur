@@ -11,7 +11,6 @@ struct HomeView: View {
     @State private var latest: [(library: Item, items: [Item])]?
     @State private var error: String?
     @State private var settings = false
-    @Environment(\.seerr) private var seerr
 
     var body: some View {
         ScrollView {
@@ -48,22 +47,19 @@ struct HomeView: View {
         .refreshable { await load() }
         .reloadOnPlayback { await load() }
         #if !os(tvOS)
-        // Le vrai titre de navigation, posé sur l'affiche : il se replie dans la barre au défilement,
-        // comme dans la Bibliothèque et dans Platine.
-        .navigationTitle("Accueil")
+        // Le titre n'apparaît dans la barre qu'une fois l'en-tête dépassé.
+        .titleAfterHeader("Accueil")
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        // Comme Platine : le compte et les téléchargements derrière l'avatar ; sur Apple TV, Réglages est un onglet.
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Compte", systemImage: "person.crop.circle") { settings = true }
                     NavigationLink(value: DownloadsRoute()) { Label("Téléchargements", systemImage: "arrow.down.circle") }
-                    if seerr != nil {
-                        NavigationLink(value: RequestsRoute()) { Label("Demandes", systemImage: "tray.and.arrow.down") }
-                    }
                 } label: {
                     Image(systemName: "person.crop.circle")
                 }
-                .accessibilityLabel("Compte, téléchargements et demandes")
+                .accessibilityLabel("Compte et téléchargements")
             }
         }
 

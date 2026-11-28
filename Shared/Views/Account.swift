@@ -70,8 +70,8 @@ struct RootView: View {
                     }
                     // `-debugRequests YES` : mes demandes Seerr.
                     if UserDefaults.standard.bool(forKey: "debugRequests") {
-                        tab = "home"
-                        homePath.append(RequestsRoute())
+                        tab = "discover"
+                        discoverPath.append(RequestsRoute())
                     }
                     if UserDefaults.standard.bool(forKey: "debugOpenTrending"),
                        let first = try? await session.seerr?.discover("trending").media.first {

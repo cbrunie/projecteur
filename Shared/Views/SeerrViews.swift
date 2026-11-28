@@ -77,10 +77,17 @@ struct DiscoverView: View {
             .padding(.bottom, Metrics.margin)
         }
         .fullBleed(!trending.isEmpty)
-        // Le vrai titre de navigation, posé sur l'affiche : il se replie dans la barre au défilement.
-        .navigationTitle("Découvrir")
+        // Le titre n'apparaît dans la barre qu'une fois l'en-tête dépassé.
+        .titleAfterHeader("Découvrir")
         #if !os(tvOS)
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        // Mes demandes, en haut à droite.
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: RequestsRoute()) { Image(systemName: "tray.and.arrow.down") }
+                    .accessibilityLabel("Mes demandes")
+            }
+        }
         #endif
         .navigationDestination(for: SeerrList.self) { SeerrGridView(list: $0).pageBackground() }
         .diskFirstTask { await load() }
