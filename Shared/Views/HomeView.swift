@@ -11,8 +11,6 @@ struct HomeView: View {
     @State private var latest: [(library: Item, items: [Item])]?
     @State private var error: String?
     @State private var settings = false
-    @State private var admin = false
-    @State private var isAdmin = false
     @Environment(\.seerr) private var seerr
 
     var body: some View {
@@ -61,21 +59,11 @@ struct HomeView: View {
             }
         }
         // Le compte en haut à droite, comme l'app TV ; sur Apple TV, Réglages est un onglet.
-        // Comme Platine : le compte, les téléchargements et les demandes derrière l'avatar ;
-        // la roue de l'administration à côté, pour un admin du serveur.
+        // Comme Platine : le compte, les téléchargements et les demandes derrière l'avatar.
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 10) {
-                if isAdmin {
-                    Button { admin = true } label: {
-                        Image(systemName: "gearshape.fill").font(.title3).frame(width: 34, height: 34)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .glassLabel()
-                    .accessibilityLabel("Administration du serveur")
-                }
                 Menu {
-                    Button("Comptes et réglages", systemImage: "person.crop.circle") { settings = true }
+                    Button("Compte", systemImage: "person.crop.circle") { settings = true }
                     NavigationLink(value: DownloadsRoute()) { Label("Téléchargements", systemImage: "arrow.down.circle") }
                     if seerr != nil {
                         NavigationLink(value: RequestsRoute()) { Label("Demandes", systemImage: "tray.and.arrow.down") }
@@ -90,17 +78,14 @@ struct HomeView: View {
             }
             .padding(.horizontal, Metrics.margin)
         }
-        .sheet(isPresented: $admin) { AdminView() }
-        .task {
-            isAdmin = await jellyfin.isAdmin()
-            #if DEBUG
-            // `-debugAdmin YES` : l'administration ouverte au lancement, pour les captures.
-            if UserDefaults.standard.bool(forKey: "debugAdmin") { admin = isAdmin }
-            #endif
-        }
+
+        #if DEBUG
+        // `-debugAccount YES` : la page Compte ouverte au lancement, pour les captures.
+        .task { if UserDefaults.standard.bool(forKey: "debugAccount") { settings = true } }
+        #endif
         .sheet(isPresented: $settings) {
             NavigationStack {
-                SettingsView().pageBackground().toolbar { Button("OK") { settings = false } }
+                SettingsView().pageBackground().toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { settings = false } } }
             }
         }
         #endif

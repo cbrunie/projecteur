@@ -5,6 +5,8 @@ import SwiftUI
 struct LibraryHome: View {
     @Environment(\.jellyfin) private var jellyfin
     @State private var recent: [Item]?
+    @State private var isAdmin = false
+    @State private var admin = false
 
     var body: some View {
         ScrollView {
@@ -26,6 +28,20 @@ struct LibraryHome: View {
             .padding(.vertical)
         }
         .navigationTitle("Bibliothèque")
+        // Comme les contrôles de la discothèque dans Platine : l'administration du serveur, pour un admin.
+        .toolbar {
+            if isAdmin {
+                Button("Administration du serveur", systemImage: "slider.horizontal.3") { admin = true }
+            }
+        }
+        .sheet(isPresented: $admin) { AdminView() }
+        .task {
+            isAdmin = await jellyfin.isAdmin()
+            #if DEBUG
+            // `-debugAdmin YES` : l'administration ouverte au lancement, pour les captures.
+            if UserDefaults.standard.bool(forKey: "debugAdmin") { admin = isAdmin }
+            #endif
+        }
         .navigationDestination(for: LibraryRoute.self) { route in
             LibraryView(type: route.type, title: route.type == "Movie" ? "Films" : "Séries").pageBackground()
         }

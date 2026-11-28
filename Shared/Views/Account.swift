@@ -1,3 +1,6 @@
+#if !os(tvOS)
+import PhotosUI
+#endif
 import SwiftUI
 
 /// Les onglets, communs à toutes les plateformes : barre latérale sur iPad et Mac,
@@ -262,17 +265,43 @@ struct LoginView: View {
     }
 }
 
+/// Le compte, comme dans Platine : la photo et le nom en tête, puis le compte lui-même (photo,
+/// mot de passe), les comptes et serveurs entre lesquels basculer, et Seerr.
 struct SettingsView: View {
     @Environment(Session.self) private var session
+    @Environment(\.jellyfin) private var jellyfin
     @State private var seerrPassword = ""
     @State private var seerrError: String?
     @State private var busy = false
     @State private var adding = false
+    #if !os(tvOS)
+    @State private var photo: PhotosPickerItem?
+    #endif
+    /// Change après un envoi, pour ne pas montrer l'ancienne photo en cache.
+    @State private var avatarVersion = 0
+    @State private var uploading = false
+    @State private var message: String?
 
     var body: some View {
         @Bindable var session = session
         Form {
-            Section("Comptes") {
+            header
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+
+            Section("Mon compte") {
+                #if !os(tvOS)
+                PhotosPicker(selection: $photo, matching: .images) {
+                    settingsRow(uploading ? "Envoi de la photo…" : "Changer la photo", "camera.fill", .blue)
+                }
+                #endif
+                NavigationLink { PasswordView().pageBackground() } label: {
+                    settingsRow("Mot de passe", "key.fill", .gray)
+                }
+            }
+            .rowBackground()
+
+            Section("Comptes et serveurs") {
                 ForEach(session.accounts) { account in
                     Button { session.use(account) } label: {
                         HStack {
@@ -329,8 +358,107 @@ struct SettingsView: View {
             }
             .rowBackground()
         }
-        .navigationTitle("Réglages")
+        .navigationTitle("Compte")
+        #if !os(tvOS)
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: photo) { _, item in if let item { upload(item) } }
+        #endif
         .sheet(isPresented: $adding) { LoginView() }
+        .alert("Compte", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    /// La photo en grand, le nom et le serveur, comme l'en-tête du compte de Platine.
+    private var header: some View {
+        VStack(spacing: 8) {
+            // L'initiale tant qu'il n'y a pas de photo.
+            LogoImage(url: jellyfin.avatar(version: avatarVersion), maxPixels: 300) {
+                Text(String((session.current?.userName ?? "?").prefix(1)).uppercased()).font(.largeTitle.bold())
+            }
+            .scaledToFill()
+            .frame(width: 96, height: 96)
+            .background(Color.base300)
+            .clipShape(.circle)
+            .overlay { if uploading { ProgressView().tint(.white) } }
+            Text(session.current?.userName ?? "").font(.display(24, relativeTo: .title2))
+            Text(session.current?.server ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+    }
+
+    private func settingsRow(_ title: String, _ symbol: String, _ color: Color) -> some View {
+        HStack(spacing: 12) {
+            IconTile(symbol: symbol, color: color)
+            Text(title).foregroundStyle(.white)
+        }
+    }
+
+    #if !os(tvOS)
+    /// La photo réduite à 512 px en JPEG avant l'envoi.
+    private func upload(_ item: PhotosPickerItem) {
+        uploading = true
+        Task {
+            defer { uploading = false; photo = nil }
+            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
+                  let jpeg = image.preparingThumbnail(of: CGSize(width: 512, height: 512 * image.size.height / max(image.size.width, 1)))?
+                    .jpegData(compressionQuality: 0.85)
+            else { return message = "Cette image ne peut pas être lue." }
+            do {
+                try await jellyfin.uploadAvatar(jpeg)
+                avatarVersion += 1
+            } catch {
+                message = "Photo non envoyée : \(error.localizedDescription)"
+            }
+        }
+    }
+    #endif
+}
+
+/// Changer son mot de passe Jellyfin.
+struct PasswordView: View {
+    @Environment(\.jellyfin) private var jellyfin
+    @Environment(\.dismiss) private var dismiss
+    @State private var current = ""
+    @State private var new = ""
+    @State private var confirm = ""
+    @State private var saving = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField("Mot de passe actuel", text: $current).textContentType(.password)
+                SecureField("Nouveau mot de passe", text: $new).textContentType(.newPassword)
+                SecureField("Confirmer", text: $confirm).textContentType(.newPassword)
+            } footer: {
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .rowBackground()
+            Section {
+                Button(saving ? "Enregistrement…" : "Changer le mot de passe") { save() }
+                    .disabled(saving || new.isEmpty || new != confirm)
+            }
+            .rowBackground()
+        }
+        .navigationTitle("Mot de passe")
+    }
+
+    private func save() {
+        saving = true
+        error = nil
+        Task {
+            do {
+                try await jellyfin.changePassword(current: current, new: new)
+                dismiss()
+            } catch {
+                self.error = "Non changé : le mot de passe actuel est peut-être faux (\(error.localizedDescription))."
+            }
+            saving = false
+        }
     }
 }
 
