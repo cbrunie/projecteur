@@ -154,6 +154,7 @@ struct PlayButton: View {
         if prominent {
             button
                 .buttonStyle(.glassProminent)
+                .tint(Color.brand)
                 // Le beige du faisceau ne se lit qu'avec un texte sombre.
                 .foregroundStyle(Color.brandContent)
         } else {

@@ -152,10 +152,10 @@ struct ItemCard: View {
     @ViewBuilder private var badge: some View {
         if item.played {
             Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .tint).padding(8)
+                .foregroundStyle(.white, Color.brand).padding(8)
         } else if let count = item.userData?.unplayedItemCount, count > 0 {
             Text("\(count)").font(.caption.bold()).padding(.horizontal, 7).padding(.vertical, 3)
-                .background(.tint, in: .capsule).padding(8)
+                .background(Color.brand, in: .capsule).padding(8)
         }
     }
 }

@@ -107,7 +107,9 @@ struct DetailView: View {
                     Text(seasons.first { $0.id == season }?.title ?? "Épisodes").font(.display(Metrics.shelfTitle, relativeTo: .title3))
                     if seasons.count > 1 { Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)) }
                 }
+                #if !os(tvOS)
                 .foregroundStyle(.white)
+                #endif
             }
             .disabled(seasons.count < 2)
             .padding(.horizontal, Metrics.margin)

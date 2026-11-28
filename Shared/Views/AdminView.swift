@@ -64,7 +64,6 @@ struct AdminView: View {
                 .rowBackground()
             }
             .pageBackground()
-            .foregroundStyle(.white)
             .navigationTitle("Admin")
             #if !os(tvOS)
             .navigationBarTitleDisplayMode(.inline)

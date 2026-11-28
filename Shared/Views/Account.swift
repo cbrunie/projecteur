@@ -111,7 +111,11 @@ struct RootView: View {
             }
         }
         .environment(session)
+        #if !os(tvOS)
+        // Sur Apple TV, la teinte colorerait le texte des lignes, illisible sur le blanc du focus :
+        // la marque y est posée là où elle sert, pas partout.
         .tint(.brand)
+        #endif
         .preferredColorScheme(.dark)
     }
     /// Les onglets sur iPhone ; la barre latérale sur iPad, Mac et Apple TV.
@@ -352,7 +356,7 @@ struct SettingsView: View {
                                 Text(account.server).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if account == session.current { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            if account == session.current { Image(systemName: "checkmark") }
                         }
                     }
                     .contextMenu {
@@ -400,11 +404,7 @@ struct SettingsView: View {
             }
             .rowBackground()
         }
-        #if os(tvOS)
-        // Le titre de l'Apple TV se poserait sur l'en-tête ; et la couleur de marque, illisible sur
-        // la ligne qui a le focus (blanche) : le blanc d'origine, qui passe au noir.
-        .tint(nil)
-        #else
+        #if !os(tvOS)
         .navigationTitle("Compte")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photo) { _, item in if let item { upload(item) } }
