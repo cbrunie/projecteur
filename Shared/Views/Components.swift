@@ -151,9 +151,11 @@ struct ItemCard: View {
     @ViewBuilder private var badge: some View {
         if item.played {
             Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
-                .foregroundStyle(.white, Color.brand).padding(8)
+                .foregroundStyle(Color.brandContent, Color.brand).padding(8)
         } else if let count = item.userData?.unplayedItemCount, count > 0 {
-            Text("\(count)").font(.caption.bold()).padding(.horizontal, 7).padding(.vertical, 3)
+            // Le texte sombre du beige, comme sur « Lire » : le blanc s'y perd.
+            Text("\(count)").font(.caption.bold()).foregroundStyle(Color.brandContent)
+                .padding(.horizontal, 7).padding(.vertical, 3)
                 .background(Color.brand, in: .capsule).padding(8)
         }
     }
