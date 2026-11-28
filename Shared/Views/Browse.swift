@@ -190,10 +190,17 @@ struct LibraryView: View {
             .frame(width: 330)
             .padding(.leading, -30)
             .padding(.top, 40)
-            ScrollView {
-                if !loaded { SkeletonGrid(count: 24).padding(.vertical) }
-                PosterGrid(items: items, size: 160).padding(.vertical)
+            Group {
+                if loaded {
+                    // La grille UIKit, pour la réglette native ; par titre seulement, comme ses lettres.
+                    IndexedPosterGrid(items: items, index: sort == .name && ascending ? IndexedPosterGrid.index(items) : [],
+                                      size: Self.tvPoster)
+                } else {
+                    ScrollView { SkeletonGrid(count: 24).padding(.vertical) }
+                }
             }
+            // Un quart de l'écart avec la liste en moins : la place va aux affiches.
+            .padding(.leading, -20)
         }
         #else
         if sort == .name, ascending, !sections.isEmpty {
@@ -207,6 +214,9 @@ struct LibraryView: View {
     }
 
     #if os(tvOS)
+    /// Six affiches par ligne, aussi grandes que la place le permet.
+    static let tvPoster: CGFloat = 186
+
     /// Une ligne de la liste, comme l'app TV : l'icône dans un rond, le texte à la taille d'un menu.
     private func row(_ title: String, _ symbol: String, @ViewBuilder trailing: () -> some View) -> some View {
         HStack(spacing: 17) {
