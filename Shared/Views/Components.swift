@@ -1,19 +1,27 @@
 import SwiftUI
 
-/// Les tailles : une seule interface, à l'échelle de l'écran.
+/// Les tailles : une seule interface, à l'échelle de l'écran. iPad et Mac ont leurs propres
+/// tailles, entre celles de l'iPhone et celles de la télé, comme l'app TV d'Apple.
 enum Metrics {
     #if os(tvOS)
+    static let wide = true
     static let poster: CGFloat = 230
     static let landscape: CGFloat = 420
     static let spacing: CGFloat = 40
     static let margin: CGFloat = 80
     static let corner: CGFloat = 16
+    static let shelfTitle: CGFloat = 34
     #else
-    static let poster: CGFloat = 130
-    static let landscape: CGFloat = 270
-    static let spacing: CGFloat = 14
-    static let margin: CGFloat = 20
-    static let corner: CGFloat = 10
+    // ponytail: par appareil, pas par largeur de fenêtre ; un iPad en Split View étroit garde les
+    // grandes tailles. Passer par `horizontalSizeClass` si ça gêne.
+    /// iPad et Mac : en-têtes alignés à gauche, vignettes plus grandes.
+    static let wide = UIDevice.current.userInterfaceIdiom != .phone
+    static let poster: CGFloat = wide ? 180 : 130
+    static let landscape: CGFloat = wide ? 360 : 270
+    static let spacing: CGFloat = wide ? 22 : 14
+    static let margin: CGFloat = wide ? 44 : 20
+    static let corner: CGFloat = wide ? 14 : 10
+    static let shelfTitle: CGFloat = wide ? 24 : 20
     #endif
 }
 
@@ -23,7 +31,8 @@ extension View {
         #if os(tvOS)
         buttonStyle(.card)
         #else
-        buttonStyle(.plain)
+        // Au pointeur (iPad avec trackpad, Mac) : la vignette se soulève sous la souris.
+        buttonStyle(.plain).hoverEffect(.lift)
         #endif
     }
 }
@@ -188,13 +197,13 @@ struct Shelf<Content: View>: View {
                 if let more {
                     NavigationLink(value: more) {
                         HStack(spacing: 6) {
-                            Text(title).font(.display(20, relativeTo: .title3))
+                            Text(title).font(.display(Metrics.shelfTitle, relativeTo: .title3))
                             Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
                         }
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Text(title).font(.display(20, relativeTo: .title3))
+                    Text(title).font(.display(Metrics.shelfTitle, relativeTo: .title3))
                 }
                 if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
             }

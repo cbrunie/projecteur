@@ -58,6 +58,41 @@ struct HeroLayout<Title: View, Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     var body: some View {
+        if Metrics.wide { wide } else { compact }
+    }
+
+    /// iPad, Mac et Apple TV, comme l'app TV : l'image sur toute la largeur, assombrie à gauche, et
+    /// titre, infos et boutons alignés en bas à gauche, posés dessus.
+    private var wide: some View {
+        Artwork(url: image)
+            .overlay { WideHeroShade() }
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+            #if !os(tvOS)
+            .onTapGesture(perform: open)
+            #endif
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 14) {
+                    title
+                    HStack(spacing: 8) {
+                        Text(info.joined(separator: " • ")).lineLimit(1)
+                        if let certification { Badge(text: certification).fixedSize() }
+                        if let score { TMDBScore(percent: score).fixedSize() }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .shadow(color: .black.opacity(0.6), radius: 6)
+                    HStack(spacing: 12) { actions }
+                        .padding(.top, 4)
+                }
+                .frame(maxWidth: 620, alignment: .leading)
+                .padding(.leading, Metrics.margin + inset)
+                .padding(.bottom, Metrics.margin * 1.2)
+            }
+    }
+
+    private var compact: some View {
         VStack(spacing: 16) {
             Artwork(url: image)
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0.65), .init(color: .clear, location: 1)],
@@ -84,6 +119,19 @@ struct HeroLayout<Title: View, Actions: View>: View {
             HStack(spacing: 12) { actions }
         }
         .padding(.leading, inset)
+    }
+}
+
+/// Le voile des en-têtes larges : sombre à gauche, sous le texte, et en bas, vers la page.
+struct WideHeroShade: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(stops: [.init(color: .black.opacity(0.75), location: 0), .init(color: .clear, location: 0.6)],
+                           startPoint: .leading, endPoint: .trailing)
+            LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black.opacity(0.55), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .allowsHitTesting(false)
     }
 }
 

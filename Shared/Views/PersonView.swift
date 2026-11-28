@@ -45,7 +45,7 @@ struct PersonView: View {
 
                 if let bio = biography, !bio.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Biographie").font(.display(20, relativeTo: .title3))
+                        Text("Biographie").font(.display(Metrics.shelfTitle, relativeTo: .title3))
                         HStack(alignment: .bottom, spacing: 10) {
                             Text(bio).font(.callout).lineLimit(expanded ? nil : 3)
                                 .frame(maxWidth: .infinity, alignment: .leading)

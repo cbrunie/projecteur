@@ -128,7 +128,7 @@ struct Hero: View {
             // Une scène : l'affiche porte déjà le titre, qui doublerait le logo.
             HeroLayout(image: jellyfin.backdrop(item) ?? jellyfin.poster(item), info: Array((item.genres ?? []).prefix(2)),
                        certification: item.officialRating, inset: inset, open: { open(item) }) {
-                TitleLogo(item: item, height: Metrics.landscape * 0.38, alignment: .center)
+                TitleLogo(item: item, height: Metrics.wide ? 120 : Metrics.landscape * 0.38, alignment: Metrics.wide ? .bottomLeading : .center)
             } actions: {
                 PlayButton(item: item, prominent: false)
                 ItemMenuButton(item: item)

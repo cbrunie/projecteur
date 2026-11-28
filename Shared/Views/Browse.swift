@@ -29,7 +29,7 @@ struct LibraryHome: View {
 
                 if recent?.isEmpty != true {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Fraîchement sortis").font(.display(20, relativeTo: .title3)).padding(.horizontal, Metrics.margin)
+                        Text("Fraîchement sortis").font(.display(Metrics.shelfTitle, relativeTo: .title3)).padding(.horizontal, Metrics.margin)
                         if let recent { PosterGrid(items: recent) } else { SkeletonGrid(count: 12) }
                     }
                 }
@@ -119,7 +119,7 @@ struct LibraryView: View {
                                         .tracksLetter(section.letter, id: item.id, in: tracker)
                                 }
                             } header: {
-                                Text(section.letter).font(.display(20, relativeTo: .title3))
+                                Text(section.letter).font(.display(Metrics.shelfTitle, relativeTo: .title3))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
@@ -281,7 +281,7 @@ struct SearchView: View {
     }
 
     private func heading(_ title: String) -> some View {
-        Text(title).font(.display(20, relativeTo: .title3))
+        Text(title).font(.display(Metrics.shelfTitle, relativeTo: .title3))
             .padding(.top, 4)
             .listRowBackground(Color.clear)
             .noRowSeparator()
@@ -339,7 +339,7 @@ struct SearchView: View {
     private var recentSearches: some View {
         if !recents.isEmpty {
             HStack {
-                Text("Recherches récentes").font(.display(20, relativeTo: .title3)).accessibilityAddTraits(.isHeader)
+                Text("Recherches récentes").font(.display(Metrics.shelfTitle, relativeTo: .title3)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Effacer") {
                     recents = []

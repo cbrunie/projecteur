@@ -189,8 +189,8 @@ struct SeerrHeroPage: View {
                    info: [media.kind == "movie" ? "Film" : "Série"] + (media.genreIds ?? []).prefix(2).compactMap { genres[$0] },
                    score: media.voteAverage.flatMap { $0 > 0 ? Int(($0 * 10).rounded()) : nil },
                    inset: inset, open: { open(media) }) {
-            Text(media.displayTitle).font(.display(34, relativeTo: .largeTitle))
-                .multilineTextAlignment(.center).lineLimit(2)
+            Text(media.displayTitle).font(.display(Metrics.wide ? 46 : 34, relativeTo: .largeTitle))
+                .multilineTextAlignment(Metrics.wide ? .leading : .center).lineLimit(2)
                 .shadow(color: .black.opacity(0.6), radius: 8)
         } actions: {
             DetailButton(title: "En savoir plus", symbol: "info.circle.fill") { open(media) }

@@ -66,6 +66,51 @@ struct DetailHero<Actions: View>: View {
     private var image: URL? { backdrop ?? poster }
 
     var body: some View {
+        if Metrics.wide { wide } else { compact }
+    }
+
+    /// iPad, Mac et Apple TV, comme l'app TV : l'image en grand, et tout l'en-tête aligné en bas à
+    /// gauche dessus — titre, genres, boutons, résumé et informations.
+    private var wide: some View {
+        Artwork(url: image)
+            .containerRelativeFrame(.vertical) { height, _ in height * 0.82 }
+            .overlay { WideHeroShade() }
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0.82), .init(color: .clear, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 14) {
+                    titleView
+                    if !genres.isEmpty {
+                        Text(genres.prefix(3).joined(separator: " • ")).lineLimit(1)
+                            .font(.subheadline.weight(.medium))
+                            .shadow(color: .black.opacity(0.6), radius: 6)
+                    }
+                    if let credit {
+                        Button { openCredit?() } label: {
+                            Text(credit).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                                .shadow(color: .black.opacity(0.6), radius: 6)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(openCredit == nil)
+                    }
+                    HStack(spacing: 12) { actions }
+                        .padding(.vertical, 4)
+                    if let overview, !overview.isEmpty {
+                        Text(overview).font(.callout).lineLimit(expanded ? nil : 3)
+                            .shadow(color: .black.opacity(0.5), radius: 6)
+                            #if !os(tvOS)
+                            .onTapGesture { withAnimation { expanded.toggle() } }
+                            #endif
+                    }
+                    factsRow
+                }
+                .frame(maxWidth: 640, alignment: .leading)
+                .padding(.leading, Metrics.margin)
+                .padding(.bottom, Metrics.margin * 0.6)
+            }
+    }
+
+    private var compact: some View {
         VStack(spacing: 16) {
             Artwork(url: image)
                 .containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
@@ -123,14 +168,16 @@ struct DetailHero<Actions: View>: View {
     @ViewBuilder private var titleView: some View {
         if let logo {
             LogoImage(url: logo) { titleText }
-            .frame(maxWidth: 300, maxHeight: 110)
+            .frame(maxWidth: Metrics.wide ? 420 : 300, maxHeight: Metrics.wide ? 140 : 110,
+                   alignment: Metrics.wide ? .leading : .center)
         } else {
             titleText
         }
     }
 
     private var titleText: some View {
-        Text(title).font(.display(34, relativeTo: .largeTitle)).multilineTextAlignment(.center).lineLimit(3)
+        Text(title).font(.display(Metrics.wide ? 46 : 34, relativeTo: .largeTitle))
+            .multilineTextAlignment(Metrics.wide ? .leading : .center).lineLimit(3)
             .shadow(color: .black.opacity(0.6), radius: 8)
     }
 
@@ -438,7 +485,7 @@ struct InfoList: View {
     var body: some View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Informations").font(.display(20, relativeTo: .title3))
+                Text("Informations").font(.display(Metrics.shelfTitle, relativeTo: .title3))
                 ForEach(rows, id: \.label) { row in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.label).font(.subheadline.weight(.semibold))
@@ -459,7 +506,7 @@ struct ProvidersList: View {
     var body: some View {
         if !providers.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Comment regarder").font(.display(20, relativeTo: .title3))
+                Text("Comment regarder").font(.display(Metrics.shelfTitle, relativeTo: .title3))
                 ForEach(providers, id: \.id) { provider in
                     HStack(spacing: 14) {
                         Artwork(url: provider.logo).frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 12))

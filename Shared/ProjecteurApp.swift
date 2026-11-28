@@ -12,6 +12,11 @@ struct ProjecteurApp: App {
         URLCache.shared = URLCache(memoryCapacity: 100_000_000, diskCapacity: 1_000_000_000)
         // Le son des films, même en mode silencieux, et le PiP en arrière-plan.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        #if targetEnvironment(macCatalyst)
+        // Comme Platine : avec une souris, macOS laisse les barres de défilement à l'écran, par-dessus les
+        // carrousels et les rayons ; SwiftUI ne sait pas les retirer. Ce réglage, pour cette app seule.
+        UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
+        #endif
     }
 
     var body: some Scene {

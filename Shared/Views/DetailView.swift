@@ -104,7 +104,7 @@ struct DetailView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(seasons.first { $0.id == season }?.title ?? "Épisodes").font(.display(20, relativeTo: .title3))
+                    Text(seasons.first { $0.id == season }?.title ?? "Épisodes").font(.display(Metrics.shelfTitle, relativeTo: .title3))
                     if seasons.count > 1 { Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)) }
                 }
                 .foregroundStyle(.white)
