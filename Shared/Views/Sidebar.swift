@@ -82,7 +82,6 @@ struct TVRoot: View {
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.seerr) private var seerr
     @Environment(Session.self) private var session
-    @State private var isAdmin = false
     /// Une fois par lancement : `RootView` recrée cette vue en changeant de compte.
     @State private var choosing = !TVRoot.chosen && UserDefaults.standard.string(forKey: "debugTab") == nil
 
@@ -110,14 +109,10 @@ struct TVRoot: View {
                 if seerr != nil {
                     Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
                 }
-                if isAdmin {
-                    Tab("Admin", systemImage: "shield", value: "admin") { AdminView(showsDone: false) }
-                }
                 Tab("Réglages", systemImage: "gearshape", value: "account") { NavigationStack { SettingsView().pageBackground() } }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .task { isAdmin = await jellyfin.isAdmin() }
         // Au lancement, comme JellyTV et l'app TV : qui regarde ?
         .fullScreenCover(isPresented: $choosing) { ProfilePicker { choosing = false } }
     }
