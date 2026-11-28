@@ -1,5 +1,6 @@
-#if !os(tvOS)
 import SwiftUI
+
+#if !os(tvOS)
 
 /// iPad et Mac, rangés exactement comme Platine sur Mac (et comme Musique) : la recherche,
 /// l'accueil et Découvrir en haut ; la bibliothèque en section ; les demandes, les
@@ -75,6 +76,51 @@ struct SidebarRoot: View {
         }
     }
 }
+#endif
+
+#if os(tvOS)
+/// L'Apple TV, rangée comme JellyTV : la barre latérale sur toute la hauteur, le compte en tête
+/// (il change d'utilisateur), puis les pages et la bibliothèque, dans l'ordre du Mac et de l'iPad.
+struct TVRoot: View {
+    @Binding var page: String
+    @Binding var homePath: NavigationPath
+    @Binding var discoverPath: NavigationPath
+    @Environment(\.jellyfin) private var jellyfin
+    @Environment(\.seerr) private var seerr
+    @Environment(Session.self) private var session
+    @State private var isAdmin = false
+
+    var body: some View {
+        TabView(selection: $page) {
+            Tab(session.userName.isEmpty ? "Compte" : session.userName, systemImage: "person.crop.circle", value: "account") {
+                NavigationStack { SettingsView().pageBackground() }
+            }
+            Tab(value: "search", role: .search) { Browser { SearchView() } }
+            Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
+            if seerr != nil {
+                Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
+                Tab("Demandes", systemImage: "tray.and.arrow.down", value: "requests") { Browser { RequestsView().navigationTitle("Demandes") } }
+            }
+            if isAdmin {
+                Tab("Admin", systemImage: "shield", value: "admin") { AdminView(showsDone: false) }
+            }
+            TabSection("Bibliothèque") {
+                Tab("Suivis", systemImage: "heart", value: "following") { Browser { FollowingView() } }
+                Tab("Récemment ajoutés", systemImage: "clock", value: "recent") {
+                    Browser {
+                        ItemGridPage(title: "Récemment ajoutés", query: ["includeItemTypes": "Movie,Series", "sortBy": "DateCreated",
+                                                                        "sortOrder": "Descending", "limit": "60"])
+                    }
+                }
+                Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
+                Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .task { isAdmin = await jellyfin.isAdmin() }
+    }
+}
+#endif
 
 /// Une grille d'affiches pour une requête : les ajouts récents.
 struct ItemGridPage: View {
@@ -140,8 +186,8 @@ struct FollowingView: View {
     }
 
     private func load() async {
-        let found = try? await jellyfin.items(["filters": "IsFavorite", "includeItemTypes": "Series,Movie,Episode", "sortBy": "SortName"])
-        if let found { items = found } else if !Jellyfin.fromDisk { items = items ?? [] }
+        if let found = try? await jellyfin.items(["filters": "IsFavorite", "includeItemTypes": "Series,Movie,Episode", "sortBy": "SortName"]) {
+            items = found
+        } else if !Jellyfin.fromDisk { items = items ?? [] }
     }
 }
-#endif

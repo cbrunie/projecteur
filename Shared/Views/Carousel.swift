@@ -14,7 +14,12 @@ struct Carousel<Element: Identifiable, Page: View>: View {
 
     var body: some View {
         #if os(tvOS)
-        if let first = items.first { page(first, 0).frame(height: 840) }
+        // Tout l'écran, comme JellyTV : le premier rayon passe sur le bas, déjà fondu.
+        if let first = items.first {
+            page(first, 0)
+                .containerRelativeFrame(.vertical)
+                .padding(.bottom, -Metrics.heroPeek)
+        }
         #else
         VStack(spacing: 18) {
             ScrollView(.horizontal) {
@@ -102,7 +107,7 @@ struct HeroLayout<Title: View, Actions: View>: View {
                 }
                 .frame(maxWidth: 620, alignment: .leading)
                 .padding(.leading, Metrics.margin + inset)
-                .padding(.bottom, Metrics.margin * 1.2)
+                .padding(.bottom, Metrics.margin * 1.2 + Metrics.heroPeek)
             }
     }
 

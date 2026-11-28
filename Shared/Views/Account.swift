@@ -4,7 +4,7 @@ import PhotosUI
 import SwiftUI
 
 /// Les onglets, communs à toutes les plateformes : barre latérale sur iPad et Mac,
-/// barre du haut sur Apple TV.
+/// barre latérale sur toute la hauteur sur Apple TV, comme JellyTV.
 struct RootView: View {
     @State private var session = Session.shared
     /// `-debugTab discover` : l'onglet de départ, pour les captures.
@@ -114,7 +114,7 @@ struct RootView: View {
         .tint(.brand)
         .preferredColorScheme(.dark)
     }
-    /// Les onglets sur iPhone et Apple TV ; la barre latérale sur iPad et Mac.
+    /// Les onglets sur iPhone ; la barre latérale sur iPad, Mac et Apple TV.
     @ViewBuilder private var navigation: some View {
         #if !os(tvOS)
         if Metrics.wide {
@@ -123,32 +123,27 @@ struct RootView: View {
             tabs
         }
         #else
-        tabs
+        TVRoot(page: $tab, homePath: $homePath, discoverPath: $discoverPath)
         #endif
     }
 
+    #if !os(tvOS)
+    /// L'iPhone.
     private var tabs: some View {
         TabView(selection: $tab) {
             Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
             if session.seerr != nil {
                 Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
             }
-            #if os(tvOS)
-            Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
-            Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
-            Tab("Réglages", systemImage: "gearshape", value: "settings") { NavigationStack { SettingsView().pageBackground() } }
-            #else
             // Les téléchargements sont dans la bibliothèque : cinq onglets au plus sur iPhone.
             Tab("Bibliothèque", systemImage: "square.stack", value: "library") { Browser(path: $libraryPath) { LibraryHome() } }
-            #endif
             Tab(value: "search", role: .search) { Browser { SearchView() } }
         }
         .tabViewStyle(.sidebarAdaptable)
-        #if !os(tvOS)
         // Une vidéo en PiP : la mini-barre dans la navigation, comme le mini-lecteur de Platine.
         .modifier(MiniPlayerAccessory())
-        #endif
     }
+    #endif
 }
 
 extension RootView {
@@ -405,8 +400,12 @@ struct SettingsView: View {
             }
             .rowBackground()
         }
+        #if os(tvOS)
+        // Le titre de l'Apple TV se poserait sur l'en-tête ; et la couleur de marque, illisible sur
+        // la ligne qui a le focus (blanche) : le blanc d'origine, qui passe au noir.
+        .tint(nil)
+        #else
         .navigationTitle("Compte")
-        #if !os(tvOS)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photo) { _, item in if let item { upload(item) } }
         #endif
@@ -440,7 +439,7 @@ struct SettingsView: View {
     private func settingsRow(_ title: String, _ symbol: String, _ color: Color) -> some View {
         HStack(spacing: 12) {
             IconTile(symbol: symbol, color: color)
-            Text(title).foregroundStyle(.white)
+            Text(title)
         }
     }
 
