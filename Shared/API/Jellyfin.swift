@@ -350,6 +350,9 @@ nonisolated struct Item: Codable, Identifiable, Hashable {
     var criticRating: Double?
     var premiereDate: String?
     var originalTitle: String?
+    /// Les identifiants ailleurs (`Tmdb`, `Imdb`) ; la casse des clés varie, on la laisse de côté.
+    var providerIds: [String: String]?
+    var tmdbID: Int? { providerIds?.first { $0.key.lowercased() == "tmdb" }.flatMap { Int($0.value) } }
 
     struct Trailer: Codable, Hashable {
         let url: String?

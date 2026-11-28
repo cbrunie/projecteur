@@ -60,6 +60,19 @@ nonisolated struct Seerr {
 
     func network(_ id: Int) async throws -> SeerrCompany { try await get("network/\(id)") }
 
+    /// Tout ce qu'a fait une personne (identifiant TMDB), devant et derrière la caméra.
+    func credits(person: Int) async throws -> [SeerrMedia] {
+        let found: Credits = try await get("person/\(person)/combined_credits")
+        let crew = found.crew.filter { ["Director", "Screenplay", "Writer", "Creator"].contains($0.job ?? "") }
+        var seen = Set<String>()
+        return (found.cast + crew).filter(\.isMedia).filter { seen.insert("\($0.kind)-\($0.id)").inserted }
+    }
+
+    private struct Credits: Decodable {
+        let cast: [SeerrMedia]
+        let crew: [SeerrMedia]
+    }
+
     /// `similar` ou `recommendations` d'un titre.
     func related(_ media: SeerrMedia, _ kind: String) async throws -> [SeerrMedia] {
         try await (get("\(media.kind)/\(media.id)/\(kind)") as Page).results.filter(\.isMedia).map {
@@ -137,6 +150,10 @@ nonisolated struct SeerrMedia: Decodable, Identifiable, Hashable {
     let firstAirDate: String?
     let voteAverage: Double?
     let voteCount: Int?
+    let popularity: Double?
+    /// Dans la filmographie d'une personne : son rôle ou son métier.
+    let character: String?
+    let job: String?
     /// Dans les listes de découverte : les genres, à nommer avec `genres(_:)`.
     let genreIds: [Int]?
     let mediaInfo: Info?

@@ -5,6 +5,9 @@ import SwiftUI
 struct PersonView: View {
     let person: Item
     @Environment(\.jellyfin) private var jellyfin
+    @Environment(\.seerr) private var seerr
+    /// Toute sa filmographie, par Seerr : ce qu'on a porte la coche verte.
+    @State private var credits: [SeerrMedia]?
     @State private var full: Item?
     @State private var movies: [Item]?
     @State private var series: [Item]?
@@ -43,8 +46,16 @@ struct PersonView: View {
                     .padding(.horizontal, Metrics.margin)
                 }
 
-                if let movies { ItemShelf(title: "Films", items: movies) } else { SkeletonShelf() }
-                if let series { ItemShelf(title: "Séries", items: series) }
+                if let credits {
+                    filmography("Films", credits.filter { $0.kind == "movie" })
+                    filmography("Séries", credits.filter { $0.kind == "tv" })
+                } else if seerr != nil, shown.tmdbID != nil || full == nil {
+                    SkeletonShelf()
+                } else {
+                    // Sans Seerr : ce que la bibliothèque connaît.
+                    if let movies { ItemShelf(title: "Films", items: movies) } else { SkeletonShelf() }
+                    if let series { ItemShelf(title: "Séries", items: series) }
+                }
             }
             .padding(.bottom, Metrics.margin)
         }
@@ -56,6 +67,20 @@ struct PersonView: View {
         .diskFirstTask(id: person.id) { await load() }
     }
 
+    @ViewBuilder
+    private func filmography(_ title: String, _ media: [SeerrMedia]) -> some View {
+        if !media.isEmpty {
+            Shelf(title: title, subtitle: "\(media.filter { $0.status >= 4 }.count) sur \(media.count) dans la bibliothèque") {
+                ForEach(media) { SeerrCard(media: $0) }
+            }
+        }
+    }
+
+    /// Les plus récents d'abord ; sans date (annoncés), en tête aussi.
+    private static func sorted(_ media: [SeerrMedia]) -> [SeerrMedia] {
+        media.sorted { ($0.releaseDate ?? $0.firstAirDate ?? "9999") > ($1.releaseDate ?? $1.firstAirDate ?? "9999") }
+    }
+
     private func load() async {
         let id = person.id
         async let full = try? jellyfin.item(id)
@@ -64,6 +89,9 @@ struct PersonView: View {
         async let series = try? jellyfin.items(["personIds": id, "includeItemTypes": "Series",
                                                "sortBy": "ProductionYear,SortName", "sortOrder": "Descending"])
         if let found = await full { self.full = found }
+        if let seerr, let tmdb = shown.tmdbID, let found = try? await seerr.credits(person: tmdb) {
+            credits = Self.sorted(found)
+        }
         if let found = await movies { self.movies = found } else if !Jellyfin.fromDisk { self.movies = self.movies ?? [] }
         if let found = await series { self.series = found }
     }
