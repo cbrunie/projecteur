@@ -182,7 +182,7 @@ struct HeroPage: View {
                 #endif
 
             HStack(spacing: 12) {
-                PlayButton(item: item, prominent: false).frame(maxWidth: 230)
+                PlayButton(item: item, prominent: false)
                 ItemMenuButton(item: item)
             }
         }
@@ -228,11 +228,12 @@ struct PlayButton: View {
                     ProgressView(value: progress).tint(.white).frame(width: 70)
                     Text((target.runtime - target.resumeSeconds).duration).monospacedDigit()
                 }
-                .frame(maxWidth: .infinity, minHeight: 34)
+                .padding(.horizontal, 14).frame(minHeight: 34)
             } else if prominent {
                 Label(label, systemImage: "play.fill").frame(minWidth: 120)
             } else {
-                Label(label, systemImage: "play.fill").lineLimit(1).frame(maxWidth: .infinity, minHeight: 34)
+                Label(label, systemImage: "play.fill").lineLimit(1)
+                    .padding(.horizontal, 14).frame(minWidth: 130, minHeight: 34)
             }
         }
         .disabled(target == nil)

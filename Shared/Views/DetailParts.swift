@@ -84,8 +84,8 @@ struct DetailHero<Actions: View>: View {
                 }
 
             // Le bouton principal prend la place qui reste : la rangée ne dépasse jamais l'écran.
+            // À la largeur de leur texte, centrés, comme JellyTV.
             HStack(spacing: 12) { actions }
-                .frame(maxWidth: 300)
                 .padding(.horizontal, Metrics.margin)
 
             VStack(alignment: .leading, spacing: 12) {
@@ -162,7 +162,8 @@ struct DetailButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: symbol).font(.headline).lineLimit(1).frame(maxWidth: .infinity, minHeight: 34)
+            Label(title, systemImage: symbol).font(.headline).lineLimit(1)
+                .padding(.horizontal, 14).frame(minWidth: 130, minHeight: 34)
         }
         .buttonStyle(.glass)
         .glassLabel()
@@ -228,10 +229,7 @@ struct ItemMenuButton: View {
                 }
             }
         } label: {
-            Image(systemName: "line.3.horizontal")
-                .font(.headline)
-                .frame(width: 50, height: 50)
-                .glassEffect(.regular.interactive(), in: .circle)
+            MoreLabel()
         }
         .foregroundStyle(.white)
         .accessibilityLabel("Actions")
@@ -239,6 +237,42 @@ struct ItemMenuButton: View {
 
     /// Les pages se rechargent comme après une lecture.
     private func refresh() { NotificationCenter.default.post(name: .playbackEnded, object: nil) }
+}
+
+/// Le rond ⋮ qui ouvre les actions d'une fiche.
+struct MoreLabel: View {
+    var body: some View {
+        Image(systemName: "ellipsis")
+            .rotationEffect(.degrees(90))
+            .font(.headline)
+            .frame(width: 50, height: 50)
+            .glassEffect(.regular.interactive(), in: .circle)
+    }
+}
+
+/// Le ⋮ d'un titre du catalogue : demander (depuis l'en-tête), la bande-annonce et TMDB.
+struct SeerrMenuButton: View {
+    let media: SeerrMedia
+    let trailer: URL?
+    /// Demander d'ici (l'en-tête de Découvrir) ; nil sur la fiche, qui a son propre bouton.
+    var request: (() -> Void)? = nil
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Menu {
+            if let request { Button("Demander", systemImage: "plus", action: request) }
+            if let trailer {
+                Button("Bande-annonce", systemImage: "play.rectangle") { openURL(trailer) }
+            }
+            if let tmdb = URL(string: "https://www.themoviedb.org/\(media.kind)/\(media.id)") {
+                Button("Voir sur TMDB", systemImage: "safari") { openURL(tmdb) }
+            }
+        } label: {
+            MoreLabel()
+        }
+        .foregroundStyle(.white)
+        .accessibilityLabel("Actions")
+    }
 }
 
 /// Un membre de la distribution : sa photo ronde, son nom, son rôle.

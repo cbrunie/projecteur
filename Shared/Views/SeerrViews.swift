@@ -241,17 +241,9 @@ struct SeerrHeroPage: View {
                     .padding(.horizontal, Metrics.margin)
             }
             HStack(spacing: 12) {
-                Button { open(media) } label: {
-                    Label("En savoir plus", systemImage: "info.circle.fill")
-                        .font(.headline)
-                        .frame(maxWidth: 260, minHeight: 34)
-                }
-                .buttonStyle(.glass)
-                .glassLabel()
-                .controlSize(.large)
-                action
+                DetailButton(title: "En savoir plus", symbol: "info.circle.fill") { open(media) }
+                SeerrMenuButton(media: media, trailer: nil, request: canRequest ? { request() } : nil)
             }
-            .frame(maxWidth: 300)
         }
         .padding(.leading, inset)
     }
@@ -274,30 +266,11 @@ struct SeerrHeroPage: View {
         .padding(.horizontal, Metrics.margin)
     }
 
-    /// Le bouton rond de Seerr : demander, déjà demandé, ou regarder si c'est dans Jellyfin.
-    @ViewBuilder
-    private var action: some View {
-        let available = media.status >= 4 && media.mediaInfo?.jellyfinMediaId != nil
-        Button {
-            if available, let id = media.mediaInfo?.jellyfinMediaId {
-                Task { if let item = try? await jellyfin.item(id) { open(item) } }
-            } else if media.kind == "tv" {
-                // Une série se demande saison par saison, depuis sa fiche.
-                open(media)
-            } else {
-                Task { if (try? await seerr?.request(media)) != nil { requested = true } }
-            }
-        } label: {
-            Image(systemName: available ? "play.fill" : requested || media.status >= 2 ? "clock" : "plus")
-                .font(.headline)
-                .frame(width: 34, height: 34)
-        }
-        .buttonStyle(.glass)
-        .glassLabel()
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
-        .disabled(!available && (requested || media.status >= 2))
-        .accessibilityLabel(available ? "Regarder" : requested || media.status >= 2 ? "Déjà demandé" : "Demander")
+    /// Un film qu'on n'a pas et pas encore demandé ; une série se demande saison par saison, depuis sa fiche.
+    private var canRequest: Bool { !requested && media.status < 2 && media.kind == "movie" }
+
+    private func request() {
+        Task { if (try? await seerr?.request(media)) != nil { requested = true } }
     }
 }
 
@@ -437,11 +410,12 @@ struct SeerrDetailView: View {
     @Environment(\.seerr) private var seerr
     @Environment(\.jellyfin) private var jellyfin
     @Environment(\.openItem) private var open
-    @Environment(\.openURL) private var openURL
     @State private var details: SeerrMedia?
     @State private var similar: [SeerrMedia] = []
     @State private var recommended: [SeerrMedia] = []
     @State private var requested = false
+    /// Le titre dans Jellyfin, quand Seerr dit qu'il y est.
+    @State private var libraryItem: Item?
     @State private var chosen: Set<Int> = []
     @State private var error: String?
 
@@ -459,18 +433,15 @@ struct SeerrDetailView: View {
                 DetailHero(poster: shown.posterLarge, backdrop: shown.backdrop, title: shown.displayTitle,
                            genres: (shown.genres ?? []).map(\.name), certification: shown.certification,
                            overview: shown.overview, facts: facts, score: score) {
-                    if available {
-                        DetailButton(title: "Regarder", symbol: "play.fill") {
-                            Task { if let id = shown.mediaInfo?.jellyfinMediaId, let item = try? await jellyfin.item(id) { open(item) } }
-                        }
+                    // Dans la bibliothèque : la même fiche qu'un titre de Jellyfin, seul le bouton change.
+                    if available, let libraryItem {
+                        PlayButton(item: libraryItem, prominent: false)
+                        ItemMenuButton(item: libraryItem)
                     } else {
-                        DetailButton(title: requested ? "Demandé" : shown.statusLabel ?? "Demander",
-                                     symbol: requested || shown.status >= 2 ? "clock" : "plus") { request() }
+                        DetailButton(title: requestLabel, symbol: requested || shown.status >= 2 ? "clock" : "plus") { request() }
                             .disabled(requested || (2...3).contains(shown.status)
                                 || (shown.kind == "tv" && chosen.isEmpty && details != nil && !shown.requestableSeasons.isEmpty))
-                    }
-                    if let trailer = trailers.first {
-                        RoundButton(symbol: "play.rectangle", label: "Bande-annonce") { openURL(trailer.watch) }
+                        SeerrMenuButton(media: shown, trailer: trailers.first?.watch)
                     }
                 }
                 if shown.kind == "tv", !available, shown.status < 5, !requested, shown.requestableSeasons.count > 1 {
@@ -512,9 +483,21 @@ struct SeerrDetailView: View {
             guard let seerr else { return }
             details = try? await seerr.details(media)
             chosen = Set(shown.requestableSeasons.map(\.seasonNumber))
+            if available, let id = shown.mediaInfo?.jellyfinMediaId { libraryItem = try? await jellyfin.item(id) }
             async let similar = try? seerr.related(shown, "similar")
             async let recommended = try? seerr.related(shown, "recommendations")
             (self.similar, self.recommended) = await (similar ?? [], recommended ?? [])
+        }
+    }
+
+    /// Où en est la demande, dit en clair.
+    private var requestLabel: String {
+        if requested { return "Demande envoyée" }
+        switch shown.status {
+        case 2: return "En attente de validation"
+        case 3: return "En cours d'ajout"
+        case 4: return "Demander la suite"
+        default: return "Demander"
         }
     }
 

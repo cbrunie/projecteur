@@ -8,6 +8,7 @@ struct RootView: View {
     @State private var tab = UserDefaults.standard.string(forKey: "debugTab") ?? "home"
     @State private var homePath = NavigationPath()
     @State private var libraryPath = NavigationPath()
+    @State private var discoverPath = NavigationPath()
 
     var body: some View {
         Group {
@@ -15,7 +16,7 @@ struct RootView: View {
                 TabView(selection: $tab) {
                     Tab("Accueil", systemImage: "house", value: "home") { Browser(path: $homePath) { HomeView() } }
                     if session.seerr != nil {
-                        Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser { DiscoverView() } }
+                        Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
                     }
                     #if os(tvOS)
                     Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
@@ -65,8 +66,8 @@ struct RootView: View {
                     }
                     if UserDefaults.standard.bool(forKey: "debugOpenTrending"),
                        let first = try? await session.seerr?.discover("trending").media.first {
-                        tab = "home"
-                        homePath.append(first)
+                        tab = "discover"
+                        discoverPath.append(first)
                     }
                 }
                 // `-openURL projecteur://…` : un lien au lancement, sans la confirmation du simulateur.
