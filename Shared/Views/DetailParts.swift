@@ -86,21 +86,43 @@ struct DetailHero<Actions: View>: View {
                             .shadow(color: .black.opacity(0.6), radius: 6)
                     }
                     if let credit {
+                        #if os(tvOS)
+                        // Une ligne d'information, pas un bouton : la télécommande ne s'y arrête pas.
+                        Text(credit).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                            .shadow(color: .black.opacity(0.6), radius: 6)
+                        #else
                         Button { openCredit?() } label: {
                             Text(credit).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                                 .shadow(color: .black.opacity(0.6), radius: 6)
                         }
                         .buttonStyle(.plain)
                         .disabled(openCredit == nil)
+                        #endif
                     }
                     HStack(spacing: 12) { actions }
                         .padding(.vertical, 4)
                     if let overview, !overview.isEmpty {
+                        #if os(tvOS)
+                        // Comme l'app TV : le résumé se sélectionne d'un voile discret et s'ouvre en entier.
+                        Button { expanded = true } label: {
+                            Text(overview).font(.callout).lineLimit(3).multilineTextAlignment(.leading)
+                                .shadow(color: .black.opacity(0.5), radius: 6)
+                        }
+                        .buttonStyle(FocusTextStyle())
+                        .fullScreenCover(isPresented: $expanded) {
+                            VStack(alignment: .leading, spacing: 30) {
+                                Text(title).font(.display(Metrics.heroTitle * 0.7, relativeTo: .title))
+                                Text(overview).font(.title3)
+                            }
+                            .frame(maxWidth: 1100, alignment: .leading)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(.ultraThinMaterial)
+                        }
+                        #else
                         Text(overview).font(.callout).lineLimit(expanded ? nil : 3)
                             .shadow(color: .black.opacity(0.5), radius: 6)
-                            #if !os(tvOS)
                             .onTapGesture { withAnimation { expanded.toggle() } }
-                            #endif
+                        #endif
                     }
                     factsRow
                 }
@@ -250,25 +272,13 @@ struct ItemMenuButton: View {
     @Environment(\.jellyfin) private var jellyfin
 
     var body: some View {
-        let favorite = item.userData?.isFavorite == true
         Menu {
-            ControlGroup {
-                Button(favorite ? "Suivi" : "Suivre", systemImage: favorite ? "heart.fill" : "heart") {
-                    Task { try? await jellyfin.setFavorite(item.id, !favorite); refresh() }
-                }
-                Button(item.played ? "Non vu" : "Vu", systemImage: item.played ? "checkmark.circle.fill" : "checkmark.circle") {
-                    Task { try? await jellyfin.setPlayed(item.id, !item.played); refresh() }
-                }
-                #if !os(tvOS)
-                if !item.isFolder {
-                    if Downloads.shared.entry(item.id) == nil {
-                        Button("Télécharger", systemImage: "arrow.down.circle") { Task { await Downloads.shared.start(item, with: jellyfin) } }
-                    } else {
-                        Button("Supprimer", systemImage: "trash") { Downloads.shared.delete(item.id) }
-                    }
-                }
-                #endif
-            }
+            // Sur Apple TV, un groupe devient un sous-menu : Suivre et Vu y sont à plat.
+            #if os(tvOS)
+            quickActions
+            #else
+            ControlGroup { quickActions }
+            #endif
             if !item.isFolder {
                 Button("Lire depuis le début", systemImage: "arrow.counterclockwise") {
                     PlayerController.play(item, with: jellyfin, fromStart: true)
@@ -285,6 +295,25 @@ struct ItemMenuButton: View {
         }
         .menuIndicator(.hidden)
         .moreButtonStyle()
+    }
+
+    @ViewBuilder private var quickActions: some View {
+        let favorite = item.userData?.isFavorite == true
+        Button(favorite ? "Suivi" : "Suivre", systemImage: favorite ? "heart.fill" : "heart") {
+            Task { try? await jellyfin.setFavorite(item.id, !favorite); refresh() }
+        }
+        Button(item.played ? "Non vu" : "Vu", systemImage: item.played ? "checkmark.circle.fill" : "checkmark.circle") {
+            Task { try? await jellyfin.setPlayed(item.id, !item.played); refresh() }
+        }
+        #if !os(tvOS)
+        if !item.isFolder {
+            if Downloads.shared.entry(item.id) == nil {
+                Button("Télécharger", systemImage: "arrow.down.circle") { Task { await Downloads.shared.start(item, with: jellyfin) } }
+            } else {
+                Button("Supprimer", systemImage: "trash") { Downloads.shared.delete(item.id) }
+            }
+        }
+        #endif
     }
 
     /// Les pages se rechargent comme après une lecture.

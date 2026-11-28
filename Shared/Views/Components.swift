@@ -35,7 +35,8 @@ extension View {
     /// Le soulèvement au focus de l'Apple TV ; un simple appui ailleurs.
     @ViewBuilder func cardButton() -> some View {
         #if os(tvOS)
-        buttonStyle(.card)
+        // Pas `.card` : son plateau carré ressort derrière les photos rondes et les coins arrondis.
+        buttonStyle(FocusLiftStyle())
         #else
         // Au pointeur (iPad avec trackpad, Mac) : la vignette se soulève sous la souris.
         buttonStyle(.plain).hoverEffect(.lift)
