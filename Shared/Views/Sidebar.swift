@@ -24,7 +24,6 @@ struct SidebarRoot: View {
                     row("Récemment ajoutés", "clock", "recent")
                     row("Films", "film", "movies")
                     row("Séries", "tv", "shows")
-                    row("Favoris", "heart", "favorites")
                 }
             }
             // La barre de Coulisse, celle de Platine : mêmes lignes, même sélection, même pied.
@@ -47,11 +46,7 @@ struct SidebarRoot: View {
             }
         case "movies": Browser { LibraryView(type: "Movie", title: "Films") }
         case "shows": Browser { LibraryView(type: "Series", title: "Séries") }
-        case "favorites":
-            Browser {
-                ItemGridPage(title: "Favoris", query: ["filters": "IsFavorite", "includeItemTypes": "Movie,Series,Episode",
-                                                       "sortBy": "SortName"])
-            }
+        case "following": Browser { FollowingView() }
         // L'administration et les réglages ont déjà leur pile de navigation.
         case "admin": AdminView(showsDone: false)
         case "requests": Browser { RequestsView().navigationTitle("Demandes") }
@@ -65,9 +60,10 @@ struct SidebarRoot: View {
         SidebarRow(title, systemImage: symbol).tag(tag)
     }
 
-    /// Les demandes, les téléchargements et l'admin, puis le compte, comme le pied de Platine.
+    /// Les suivis, les demandes, les téléchargements et l'admin, puis le compte, comme le pied de Platine.
     private var footer: some View {
-        SidebarFooter([.init("Demandes", systemImage: "tray.and.arrow.down", id: "requests"),
+        SidebarFooter([.init("Suivis", systemImage: "heart", id: "following"),
+                       .init("Demandes", systemImage: "tray.and.arrow.down", id: "requests"),
                        .init("Téléchargements", systemImage: "arrow.down.circle", id: "downloads")]
                           // Le bouclier de JellyTV : l'administration du serveur, pour un admin.
                           + (isAdmin ? [.init("Admin", systemImage: "shield", id: "admin")] : []),
@@ -80,7 +76,7 @@ struct SidebarRoot: View {
     }
 }
 
-/// Une grille d'affiches pour une requête : les ajouts récents, les favoris.
+/// Une grille d'affiches pour une requête : les ajouts récents.
 struct ItemGridPage: View {
     let title: String
     let query: [String: String?]
@@ -108,6 +104,43 @@ struct ItemGridPage: View {
 
     private func load() async {
         if let found = try? await jellyfin.items(query) { items = found } else if !Jellyfin.fromDisk { items = items ?? [] }
+    }
+}
+/// Les suivis, comme ceux de Platine : les séries, les films et les épisodes mis en favori, en rayons.
+struct FollowingView: View {
+    @Environment(\.jellyfin) private var jellyfin
+    @State private var items: [Item]?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.spacing * 2) {
+                if let items {
+                    ItemShelf(title: "Séries suivies", items: items.filter { $0.type == "Series" })
+                    ItemShelf(title: "Films", items: items.filter { $0.type == "Movie" })
+                    ItemShelf(title: "Épisodes", items: items.filter { $0.type == "Episode" }, style: .landscape, play: true)
+                } else {
+                    SkeletonShelf()
+                    SkeletonShelf()
+                }
+                // Dans le défilement : vide, il ne prendrait aucune place, et un `overlay` non plus.
+                if items?.isEmpty == true {
+                    ContentUnavailableView("Rien de suivi", systemImage: "heart",
+                                           description: Text("Suivez une série ou un film depuis sa fiche (« ••• », Suivre) pour le retrouver ici."))
+                        .padding(.top, 120)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical)
+        }
+        .navigationTitle("Suivis")
+        .diskFirstTask { await load() }
+        .refreshable { await load() }
+        .reloadOnPlayback { await load() }
+    }
+
+    private func load() async {
+        let found = try? await jellyfin.items(["filters": "IsFavorite", "includeItemTypes": "Series,Movie,Episode", "sortBy": "SortName"])
+        if let found { items = found } else if !Jellyfin.fromDisk { items = items ?? [] }
     }
 }
 #endif

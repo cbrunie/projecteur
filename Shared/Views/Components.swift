@@ -12,10 +12,8 @@ enum Metrics {
     static let corner: CGFloat = 16
     static let shelfTitle: CGFloat = 34
     #else
-    // ponytail: par appareil, pas par largeur de fenêtre ; un iPad en Split View étroit garde les
-    // grandes tailles. Passer par `horizontalSizeClass` si ça gêne.
     /// iPad et Mac : en-têtes alignés à gauche, vignettes plus grandes.
-    static let wide = UIDevice.current.userInterfaceIdiom != .phone
+    static let wide = Screen.isWide
     static let poster: CGFloat = wide ? 180 : 130
     static let landscape: CGFloat = wide ? 360 : 270
     static let spacing: CGFloat = wide ? 22 : 14
@@ -176,7 +174,7 @@ struct ItemActions: View {
         Button(item.played ? "Marquer comme non vu" : "Marquer comme vu", systemImage: item.played ? "eye.slash" : "eye") {
             Task { try? await jellyfin.setPlayed(item.id, !item.played); refresh() }
         }
-        Button(item.userData?.isFavorite == true ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: "heart") {
+        Button(item.userData?.isFavorite == true ? "Ne plus suivre" : "Suivre", systemImage: item.userData?.isFavorite == true ? "heart.slash" : "heart") {
             Task { try? await jellyfin.setFavorite(item.id, item.userData?.isFavorite != true); refresh() }
         }
     }

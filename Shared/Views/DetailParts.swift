@@ -253,7 +253,7 @@ struct ItemMenuButton: View {
         let favorite = item.userData?.isFavorite == true
         Menu {
             ControlGroup {
-                Button(favorite ? "Retirer" : "Favoris", systemImage: favorite ? "heart.fill" : "heart") {
+                Button(favorite ? "Suivi" : "Suivre", systemImage: favorite ? "heart.fill" : "heart") {
                     Task { try? await jellyfin.setFavorite(item.id, !favorite); refresh() }
                 }
                 Button(item.played ? "Non vu" : "Vu", systemImage: item.played ? "checkmark.circle.fill" : "checkmark.circle") {
