@@ -11,6 +11,9 @@ struct HomeView: View {
     @State private var latest: [(library: Item, items: [Item])]?
     @State private var error: String?
     @State private var settings = false
+    @State private var admin = false
+    @State private var isAdmin = false
+    @Environment(\.seerr) private var seerr
 
     var body: some View {
         ScrollView {
@@ -58,13 +61,42 @@ struct HomeView: View {
             }
         }
         // Le compte en haut à droite, comme l'app TV ; sur Apple TV, Réglages est un onglet.
+        // Comme Platine : le compte, les téléchargements et les demandes derrière l'avatar ;
+        // la roue de l'administration à côté, pour un admin du serveur.
         .overlay(alignment: .topTrailing) {
-            Button("Comptes et réglages", systemImage: "person.crop.circle") { settings = true }
-                .labelStyle(.iconOnly)
-                .font(.title2)
+            HStack(spacing: 10) {
+                if isAdmin {
+                    Button { admin = true } label: {
+                        Image(systemName: "gearshape.fill").font(.title3).frame(width: 34, height: 34)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .glassLabel()
+                    .accessibilityLabel("Administration du serveur")
+                }
+                Menu {
+                    Button("Comptes et réglages", systemImage: "person.crop.circle") { settings = true }
+                    NavigationLink(value: DownloadsRoute()) { Label("Téléchargements", systemImage: "arrow.down.circle") }
+                    if seerr != nil {
+                        NavigationLink(value: RequestsRoute()) { Label("Demandes", systemImage: "tray.and.arrow.down") }
+                    }
+                } label: {
+                    Image(systemName: "person.crop.circle").font(.title3).frame(width: 34, height: 34)
+                }
                 .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
                 .glassLabel()
-                .padding(.horizontal, Metrics.margin)
+                .accessibilityLabel("Compte, téléchargements et demandes")
+            }
+            .padding(.horizontal, Metrics.margin)
+        }
+        .sheet(isPresented: $admin) { AdminView() }
+        .task {
+            isAdmin = await jellyfin.isAdmin()
+            #if DEBUG
+            // `-debugAdmin YES` : l'administration ouverte au lancement, pour les captures.
+            if UserDefaults.standard.bool(forKey: "debugAdmin") { admin = isAdmin }
+            #endif
         }
         .sheet(isPresented: $settings) {
             NavigationStack {

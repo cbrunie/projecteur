@@ -12,9 +12,6 @@ struct LibraryHome: View {
                 VStack(spacing: 0) {
                     NavigationLink(value: LibraryRoute(type: "Movie")) { category("Films", "film") }
                     NavigationLink(value: LibraryRoute(type: "Series")) { category("Séries", "tv") }
-                    #if !os(tvOS)
-                    NavigationLink(value: DownloadsRoute()) { category("Téléchargements", "arrow.down.circle") }
-                    #endif
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, Metrics.margin)
@@ -32,9 +29,6 @@ struct LibraryHome: View {
         .navigationDestination(for: LibraryRoute.self) { route in
             LibraryView(type: route.type, title: route.type == "Movie" ? "Films" : "Séries").pageBackground()
         }
-        #if !os(tvOS)
-        .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground() }
-        #endif
         .diskFirstTask { await load() }
         .refreshable { await load() }
         .reloadOnPlayback { await load() }

@@ -115,6 +115,30 @@ nonisolated struct Jellyfin {
         init?(intValue: Int) { nil }
     }
 
+    // MARK: Administration
+
+    /// Vrai pour un administrateur du serveur : la roue des réglages s'affiche.
+    func isAdmin() async -> Bool {
+        ((try? await get("Users/Me") as AdminUser)?.policy?.isAdministrator) == true
+    }
+
+    func systemInfo() async throws -> SystemInfo { try await get("System/Info") }
+    func libraries() async throws -> [VirtualFolder] { try await get("Library/VirtualFolders") }
+    func users() async throws -> [AdminUser] { try await get("Users") }
+    func sessions() async throws -> [SessionInfo] { try await get("Sessions", ["activeWithinSeconds": "960"]) }
+    func tasks() async throws -> [TaskInfo] { try await get("ScheduledTasks", ["isHidden": "false"]) }
+
+    func refreshLibraries() async throws { _ = try await data("POST", "Library/Refresh") }
+    func runTask(_ id: String) async throws { _ = try await data("POST", "ScheduledTasks/Running/\(id)") }
+    func restart() async throws { _ = try await data("POST", "System/Restart") }
+
+    /// La configuration du serveur telle quelle : on n'en change que quelques clés, le reste repart intact.
+    func configuration() async throws -> Data { try await data("GET", "System/Configuration") }
+    func saveConfiguration(_ json: Data) async throws {
+        guard let object = try JSONSerialization.jsonObject(with: json) as? [String: Any] else { throw URLError(.cannotParseResponse) }
+        _ = try await data("POST", "System/Configuration", body: object)
+    }
+
     // MARK: Connexion
 
     func authenticate(username: String, password: String) async throws -> AuthResult {
@@ -370,4 +394,71 @@ nonisolated extension Int64 {
 
 nonisolated extension Double {
     var ticks: Int64 { Int64(self * 10_000_000) }
+}
+
+// MARK: Administration
+
+nonisolated struct SystemInfo: Decodable {
+    let serverName: String?
+    let version: String?
+    let operatingSystemDisplayName: String?
+    let hasPendingRestart: Bool?
+    let hasUpdateAvailable: Bool?
+    let canSelfRestart: Bool?
+}
+
+nonisolated struct VirtualFolder: Decodable, Identifiable {
+    let name: String
+    let collectionType: String?
+    let locations: [String]?
+    let itemId: String?
+    let refreshStatus: String?
+    let refreshProgress: Double?
+    var id: String { itemId ?? name }
+}
+
+nonisolated struct AdminUser: Decodable, Identifiable {
+    let id: String
+    let name: String?
+    let lastActivityDate: String?
+    let policy: Policy?
+
+    struct Policy: Decodable {
+        let isAdministrator: Bool?
+        let isDisabled: Bool?
+    }
+}
+
+nonisolated struct SessionInfo: Decodable, Identifiable {
+    let id: String
+    let userName: String?
+    let client: String?
+    let deviceName: String?
+    let nowPlayingItem: Item?
+    let playState: PlayState?
+    let transcodingInfo: Transcoding?
+
+    struct PlayState: Decodable {
+        let positionTicks: Int64?
+        let isPaused: Bool?
+    }
+
+    struct Transcoding: Decodable {
+        let isVideoDirect: Bool?
+        let isAudioDirect: Bool?
+    }
+}
+
+nonisolated struct TaskInfo: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let state: String?
+    let category: String?
+    let currentProgressPercentage: Double?
+    let lastExecutionResult: Result?
+
+    struct Result: Decodable {
+        let status: String?
+        let endTimeUtc: String?
+    }
 }

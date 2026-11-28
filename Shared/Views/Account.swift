@@ -41,8 +41,8 @@ struct RootView: View {
                 // Hors ligne, ou le serveur hors d'atteinte : droit aux téléchargements.
                 .task(id: session.current?.id) {
                     guard await !jellyfin.isReachable() else { return }
-                    tab = "library"
-                    libraryPath = NavigationPath([DownloadsRoute()])
+                    tab = "home"
+                    homePath = NavigationPath([DownloadsRoute()])
                 }
                 #endif
                 #if DEBUG
@@ -64,6 +64,11 @@ struct RootView: View {
                                                                "sortOrder": "Descending", "limit": "1"]).first {
                         tab = "home"
                         homePath.append(latest)
+                    }
+                    // `-debugRequests YES` : mes demandes Seerr.
+                    if UserDefaults.standard.bool(forKey: "debugRequests") {
+                        tab = "home"
+                        homePath.append(RequestsRoute())
                     }
                     if UserDefaults.standard.bool(forKey: "debugOpenTrending"),
                        let first = try? await session.seerr?.discover("trending").media.first {

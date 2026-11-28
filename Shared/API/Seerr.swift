@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// Jellyseerr / Overseerr. La connexion se fait avec le compte Jellyfin ; le cookie
 /// `connect.sid` reste dans `HTTPCookieStorage`, les demandes sont donc au nom de l'utilisateur.
@@ -78,6 +79,20 @@ nonisolated struct Seerr {
         details.mediaType = media.kind
         return details
     }
+
+    /// Mes demandes, les plus récentes d'abord (un admin voit celles de tout le monde).
+    func requests() async throws -> [SeerrRequest] {
+        try await (get("request", ["take": "50", "skip": "0", "sort": "added", "filter": "all"]) as RequestPage).results
+    }
+
+    /// La fiche d'un titre demandé, pour son affiche et son nom.
+    func media(_ request: SeerrRequest) async throws -> SeerrMedia {
+        var found: SeerrMedia = try await get("\(request.media.mediaType)/\(request.media.tmdbId)")
+        found.mediaType = request.media.mediaType
+        return found
+    }
+
+    private struct RequestPage: Decodable { let results: [SeerrRequest] }
 
     /// Une série : les saisons choisies, toutes si `seasons` est vide.
     func request(_ media: SeerrMedia, seasons: [Int] = []) async throws {
@@ -279,4 +294,45 @@ nonisolated struct SeerrMedia: Decodable, Identifiable, Hashable {
     var poster: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w500" + $0) } }
     var posterLarge: URL? { posterPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w780" + $0) } }
     var backdrop: URL? { backdropPath.flatMap { URL(string: "https://image.tmdb.org/t/p/w1280" + $0) } }
+}
+
+/// Une demande de Seerr : son état, et le titre demandé.
+nonisolated struct SeerrRequest: Decodable, Identifiable {
+    let id: Int
+    /// 1 en attente, 2 approuvée, 3 refusée.
+    let status: Int
+    let createdAt: String?
+    let media: Media
+    let requestedBy: Person?
+
+    struct Media: Decodable {
+        let tmdbId: Int
+        let mediaType: String
+        /// 1 inconnu, 2 en attente, 3 en cours, 4 partiellement disponible, 5 disponible.
+        let status: Int?
+    }
+
+    struct Person: Decodable {
+        let displayName: String?
+    }
+
+    /// Où en est la demande, dit en clair.
+    var label: String {
+        if status == 3 { return "Refusée" }
+        switch media.status ?? 1 {
+        case 5: return "Disponible"
+        case 4: return "En partie disponible"
+        case 3: return "En cours d'ajout"
+        default: return status == 2 ? "Approuvée" : "En attente de validation"
+        }
+    }
+
+    var color: Color {
+        if status == 3 { return .red }
+        switch media.status ?? 1 {
+        case 5: return .green
+        case 3, 4: return .blue
+        default: return .orange
+        }
+    }
 }

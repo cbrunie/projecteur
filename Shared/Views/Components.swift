@@ -53,6 +53,10 @@ struct Browser<Root: View>: View {
                 .pageBackground()
                 .navigationDestination(for: Item.self) { DetailView(item: $0).pageBackground() }
                 .navigationDestination(for: SeerrMedia.self) { SeerrDetailView(media: $0).pageBackground() }
+                .navigationDestination(for: RequestsRoute.self) { _ in RequestsView().pageBackground() }
+                #if !os(tvOS)
+                .navigationDestination(for: DownloadsRoute.self) { _ in DownloadsView().pageBackground() }
+                #endif
         }
         .environment(\.openItem, OpenItem(path: path))
     }
