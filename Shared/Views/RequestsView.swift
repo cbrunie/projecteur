@@ -8,10 +8,59 @@ struct RequestsView: View {
     @Environment(\.openItem) private var open
     @State private var requests: [(request: SeerrRequest, media: SeerrMedia?)]?
     @State private var error: String?
+    /// Sur Apple TV : un état de demande choisi à gauche ; nil, toutes.
+    @State private var status: String?
+
+    private var shown: [(request: SeerrRequest, media: SeerrMedia?)]? {
+        guard let status else { return requests }
+        return requests?.filter { $0.request.label == status }
+    }
 
     var body: some View {
+        #if os(tvOS)
+        // Comme Films et Séries : les filtres à gauche (toutes, puis chaque état), la liste à droite.
+        HStack(alignment: .top, spacing: 0) {
+            List {
+                Button { status = nil } label: {
+                    FilterRow(title: "Toutes", symbol: "tray.full") {
+                        if status == nil { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+                let states = (requests ?? []).reduce(into: [(label: String, color: Color)]()) { found, entry in
+                    if !found.contains(where: { $0.label == entry.request.label }) { found.append((entry.request.label, entry.request.color)) }
+                }
+                ForEach(states, id: \.label) { state in
+                    Button { status = state.label } label: {
+                        FilterRow(title: state.label, symbol: Self.symbol(state.label), tint: state.color) {
+                            if status == state.label { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+            }
+            .filterList()
+            list.padding(.horizontal, Metrics.margin)
+        }
+        #else
+        list
+        #endif
+    }
+
+    #if os(tvOS)
+    private static func symbol(_ label: String) -> String {
+        switch label {
+        case "Disponible": "checkmark.circle"
+        case "En partie disponible": "circle.lefthalf.filled"
+        case "En cours d'ajout": "arrow.down.circle"
+        case "Approuvée": "checkmark"
+        case "Refusée": "xmark.circle"
+        default: "clock"
+        }
+    }
+    #endif
+
+    private var list: some View {
         List {
-            if let requests {
+            if let requests = shown {
                 ForEach(requests, id: \.request.id) { entry in
                     Button { if let media = entry.media { open(media) } } label: { row(entry.request, entry.media) }
                         .buttonStyle(.plain)
@@ -33,12 +82,12 @@ struct RequestsView: View {
         }
         .overlay {
             if seerr == nil {
-                ContentUnavailableView("Seerr n'est pas connecté", systemImage: "tray",
+                EmptyState("Seerr n'est pas connecté", systemImage: "tray",
                                        description: Text("Connectez Jellyseerr ou Overseerr dans Comptes et réglages."))
             } else if let error, requests?.isEmpty != false {
-                ContentUnavailableView("Seerr injoignable", systemImage: "wifi.exclamationmark", description: Text(error))
+                EmptyState("Seerr injoignable", systemImage: "wifi.exclamationmark", description: Text(error))
             } else if requests?.isEmpty == true {
-                ContentUnavailableView("Aucune demande", systemImage: "tray",
+                EmptyState("Aucune demande", systemImage: "tray",
                                        description: Text("Demandez un film ou une série depuis Découvrir."))
             }
         }

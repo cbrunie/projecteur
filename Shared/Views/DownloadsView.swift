@@ -46,7 +46,7 @@ struct DownloadsView: View {
         }
         .overlay {
             if downloads.entries.isEmpty {
-                ContentUnavailableView("Aucun téléchargement", systemImage: "arrow.down.circle",
+                EmptyState("Aucun téléchargement", systemImage: "arrow.down.circle",
                                        description: Text("Téléchargez un film ou un épisode depuis sa fiche pour le regarder sans réseau."))
             }
         }

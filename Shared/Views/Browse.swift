@@ -164,7 +164,7 @@ struct LibraryView: View {
                 Section {
                     ForEach(Sort.allCases, id: \.self) { option in
                         Button { genre = nil; choose(option) } label: {
-                            row(option.label, option.symbol) {
+                            FilterRow(title: option.label, symbol: option.symbol) {
                                 if genre == nil, sort == option {
                                     Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(.secondary)
                                 }
@@ -176,23 +176,17 @@ struct LibraryView: View {
                     Section {
                         ForEach(genres, id: \.self) { name in
                             Button { genre = name } label: {
-                                row(name, Self.symbol(genre: name)) {
+                                FilterRow(title: name, symbol: Self.symbol(genre: name)) {
                                     if genre == name { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
                                 }
                             }
                         }
                     } header: {
-                        Text("Genres").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
-                            .padding(.top, 20).padding(.bottom, 18).padding(.leading, -11)
+                        SectionTitle("Genres").padding(.top, 20).padding(.bottom, 18).padding(.leading, -11)
                     }
                 }
             }
-            // Mesuré sur l'app TV : les icônes sous celle de l'onglet, une liste de 320 pt, la première
-            // ligne à la hauteur des affiches ; le plateau soulevé déborde sans être coupé.
-            .scrollClipDisabled()
-            .frame(width: 330)
-            .padding(.leading, -30)
-            .padding(.top, 40)
+            .filterList()
             Group {
                 if loaded {
                     IndexedPosterGrid(sections: groups, size: Self.tvPoster)
@@ -201,20 +195,23 @@ struct LibraryView: View {
                 }
             }
             // Grille ou sections, en haut à droite, au niveau de l'onglet ; rien à regrouper par ajout.
-            .overlay(alignment: .topTrailing) {
+            // Sa zone de focus couvre toute la largeur : on l'atteint en montant de n'importe quelle
+            // colonne, même quand une section n'a qu'une affiche.
+            .overlay(alignment: .top) {
                 if sort != .added {
-                    Button { sectioned.toggle() } label: {
-                        Label(sectioned ? "Sections" : "Grille", systemImage: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3")
-                            .font(.system(size: 24, weight: .medium))
+                    HStack {
+                        Spacer()
+                        Button { sectioned.toggle() } label: {
+                            Label(sectioned ? "Sections" : "Grille", systemImage: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3")
+                                .font(.system(size: 24, weight: .medium))
+                        }
+                        .buttonStyle(.glass)
                     }
-                    .buttonStyle(.glass)
                     .padding(.trailing, Metrics.margin)
-                    // À hauteur de l'onglet ; on l'atteint en montant depuis la colonne de droite.
+                    .focusSection()
                     .offset(y: -66)
                 }
             }
-            // Le bouton et la grille ensemble : en haut de la grille, « haut » va au bouton, pas à la barre.
-            .focusSection()
             // Un quart de l'écart avec la liste en moins : la place va aux affiches.
             .padding(.leading, -20)
         }
@@ -252,20 +249,6 @@ struct LibraryView: View {
 
     /// Six affiches par ligne, aussi grandes que la place le permet.
     static let tvPoster: CGFloat = 186
-
-    /// Une ligne de la liste, comme l'app TV : l'icône dans un rond, le texte à la taille d'un menu.
-    private func row(_ title: String, _ symbol: String, @ViewBuilder trailing: () -> some View) -> some View {
-        HStack(spacing: 17) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .medium))
-                .frame(width: 42, height: 42)
-                .background(.white.opacity(0.14), in: .circle)
-            Text(title).font(.system(size: 26, weight: .medium)).lineLimit(1)
-            Spacer(minLength: 0)
-            trailing()
-        }
-        // tvOS ignore `listRowInsets` : l'icône rejoint celle de l'onglet (mesuré, 11 pt).
-        .padding(.leading, -11)
-    }
 
     /// Une icône par genre (noms de Jellyfin en français et en anglais) ; les masques sinon.
     static func symbol(genre: String) -> String {

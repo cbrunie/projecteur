@@ -71,7 +71,7 @@ struct DiscoverView: View {
                 ForEach(Self.series, id: \.list.title) { row($0) }
                 genreShelf("Séries par genre", tvGenres, kind: "tv")
                 if let error {
-                    ContentUnavailableView("Seerr injoignable", systemImage: "wifi.exclamationmark", description: Text(error))
+                    EmptyState("Seerr injoignable", systemImage: "wifi.exclamationmark", description: Text(error))
                 }
             }
             .padding(.bottom, Metrics.margin)

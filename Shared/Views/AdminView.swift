@@ -35,14 +35,14 @@ struct AdminView: View {
                     .listRowBackground(Color.clear)
                 }
 
-                Section("Serveur") {
+                Section(titled: "Serveur") {
                     link("Général", "gearshape.fill", .gray) { ServerSettingsView() }
                     link("Bibliothèques", "books.vertical.fill", .orange) { LibrariesAdminView() }
                     link("Utilisateurs", "person.2.fill", .blue) { UsersAdminView() }
                 }
                 .rowBackground()
 
-                Section("Activité") {
+                Section(titled: "Activité") {
                     link("En cours de lecture", "play.tv.fill", .green) { SessionsAdminView() }
                     link("Tâches planifiées", "clock.arrow.circlepath", .purple) { TasksAdminView() }
                 }
@@ -141,7 +141,7 @@ struct ServerSettingsView: View {
             if config == nil {
                 ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
             } else {
-                Section("Serveur") {
+                Section(titled: "Serveur") {
                     TextField("Nom du serveur", text: $name)
                 }
                 .rowBackground()
@@ -149,7 +149,7 @@ struct ServerSettingsView: View {
                     TextField("Langue (fr, en…)", text: $language)
                     TextField("Pays (FR, US…)", text: $country)
                 } header: {
-                    Text("Métadonnées")
+                    SectionTitle("Métadonnées")
                 } footer: {
                     Text("Utilisées pour les titres, résumés et images téléchargés pour les nouveaux médias.")
                 }
@@ -222,7 +222,7 @@ struct LibrariesAdminView: View {
             }
             .rowBackground()
 
-            Section("Bibliothèques") {
+            Section(titled: "Bibliothèques") {
                 if let libraries {
                     ForEach(libraries) { library in
                         VStack(alignment: .leading, spacing: 4) {
@@ -370,7 +370,7 @@ struct TasksAdminView: View {
             if let tasks {
                 let categories = Array(Set(tasks.compactMap(\.category))).sorted()
                 ForEach(categories, id: \.self) { category in
-                    Section(category) {
+                    Section(titled: category) {
                         ForEach(tasks.filter { $0.category == category }) { task in
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 3) {

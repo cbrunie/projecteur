@@ -203,7 +203,7 @@ struct FollowingView: View {
                 }
                 // Dans le défilement : vide, il ne prendrait aucune place, et un `overlay` non plus.
                 if items?.isEmpty == true {
-                    ContentUnavailableView("Rien de suivi", systemImage: "heart",
+                    EmptyState("Rien de suivi", systemImage: "heart",
                                            description: Text("Suivez une série ou un film depuis sa fiche (« ••• », Suivre) pour le retrouver ici."))
                         .frame(maxWidth: .infinity)
                         .padding(.top, 120)

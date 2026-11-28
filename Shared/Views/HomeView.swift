@@ -37,7 +37,7 @@ struct HomeView: View {
                     SkeletonShelf()
                 }
                 if let error {
-                    ContentUnavailableView("Serveur injoignable", systemImage: "wifi.exclamationmark", description: Text(error))
+                    EmptyState("Serveur injoignable", systemImage: "wifi.exclamationmark", description: Text(error))
                 }
             }
             .padding(.bottom, Metrics.margin)
