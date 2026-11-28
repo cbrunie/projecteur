@@ -470,3 +470,20 @@ extension View {
         #endif
     }
 }
+
+#if os(tvOS)
+/// Une page de l'Apple TV rangée comme la bibliothèque de l'app TV : les filtres en liste étroite à
+/// gauche, sous l'onglet, et le contenu sur le reste. Films, Séries, Demandes, les listes de
+/// Découvrir et les Comptes passent tous par elle : mêmes marges, même alignement.
+struct FilterPage<Filters: View, Content: View>: View {
+    @ViewBuilder var filters: Filters
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            List { filters }.filterList()
+            content
+        }
+    }
+}
+#endif

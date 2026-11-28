@@ -188,14 +188,17 @@ struct LoginView: View {
                     .padding(.bottom, 10)
 
                     VStack(spacing: 0) {
-                        field("server.rack") {
-                            TextField("Serveur (http://192.168.1.10:8096)", text: $session.server)
-                                .textContentType(.URL)
-                                #if !os(tvOS)
-                                .keyboardType(.URL)
-                                #endif
+                        // Ajouter un compte : le serveur est déjà dans Comptes › Serveurs, restent les identifiants.
+                        if session.current == nil {
+                            field("server.rack") {
+                                TextField("Serveur (http://192.168.1.10:8096)", text: $session.server)
+                                    .textContentType(.URL)
+                                    #if !os(tvOS)
+                                    .keyboardType(.URL)
+                                    #endif
+                            }
+                            separator
                         }
-                        separator
                         field("person.fill") {
                             TextField("Utilisateur", text: $username).textContentType(.username)
                         }
@@ -314,6 +317,7 @@ struct SettingsView: View {
     @Environment(Session.self) private var session
     @State private var adding = false
     @State private var chosen: Account?
+    @State private var showsServers = false
 
     var body: some View {
         content
@@ -335,25 +339,32 @@ struct SettingsView: View {
 
     @ViewBuilder private var content: some View {
         #if os(tvOS)
-        HStack(alignment: .top, spacing: 0) {
-            List {
+        FilterPage {
+                Button { showsServers = true } label: {
+                    FilterRow(title: "Serveurs", symbol: "server.rack") {}
+                }
+                Section {
                 ForEach(session.accounts) { account in
-                    Button { chosen = account } label: {
+                    Button { showsServers = false; chosen = account } label: {
                         FilterRow(title: account.userName, symbol: "person.crop.circle") {
                             if account == session.current { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
                         }
                     }
                 }
                 Button { adding = true } label: { FilterRow(title: "Ajouter", symbol: "plus") {} }
-            }
-            .filterList()
-            if let account = chosen ?? session.current {
+                } header: {
+                    FilterTitle("Comptes")
+                }
+            } content: {
+            if showsServers || session.accounts.isEmpty {
+                ServersForm()
+            } else if let account = chosen ?? session.current {
                 AccountForm(account: account).id(account.id)
             }
         }
-        .padding(.leading, Metrics.margin)
         #else
         Form {
+            ServersForm.fields
             Section {
                 ForEach(session.accounts) { account in
                     NavigationLink { AccountForm(account: account).pageBackground() } label: {
@@ -375,6 +386,39 @@ struct SettingsView: View {
     }
 }
 
+/// Les serveurs, les mêmes pour tous les comptes : un compte n'a plus qu'à donner son identifiant
+/// et son mot de passe, valables pour Jellyfin et pour Seerr.
+struct ServersForm: View {
+    var body: some View {
+        Form { Self.fields }
+    }
+
+    @MainActor @ViewBuilder static var fields: some View { Fields() }
+
+    private struct Fields: View {
+        @Environment(Session.self) private var session
+
+        var body: some View {
+            @Bindable var session = session
+            Section {
+                TextField("Jellyfin (http://192.168.1.10:8096)", text: $session.server)
+                    .textContentType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("Jellyseerr / Overseerr (http://192.168.1.10:5055)", text: $session.seerrServer)
+                    .textContentType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } header: {
+                SectionTitle("Serveurs")
+            } footer: {
+                Text("Les mêmes pour tous les comptes : un compte ajouté donne une seule fois son identifiant et son mot de passe, valables pour les deux.")
+            }
+            .rowBackground()
+        }
+    }
+}
+
 /// Un compte : l'utiliser, son Seerr (Jellyseerr ou Overseerr, avec son mot de passe Jellyfin : ses
 /// demandes sont à son nom), et le déconnecter.
 struct AccountForm: View {
@@ -385,7 +429,6 @@ struct AccountForm: View {
     @State private var error: String?
 
     var body: some View {
-        @Bindable var session = session
         Form {
             Section {
                 LabeledContent("Serveur", value: account.server)
@@ -401,11 +444,9 @@ struct AccountForm: View {
                 if session.hasSeerr(account) {
                     LabeledContent("Serveur", value: session.seerrServer)
                     Button("Déconnecter Seerr", role: .destructive) { Task { await session.disconnectSeerr(account) } }
+                } else if !session.hasSeerrServer {
+                    Text("Renseignez l'adresse de Seerr dans Serveurs.").foregroundStyle(.secondary)
                 } else {
-                    TextField("Adresse (http://192.168.1.10:5055)", text: $session.seerrServer)
-                        .textContentType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
                     SecureField("Mot de passe Jellyfin", text: $password)
                     Button(busy ? "Connexion…" : "Connecter Seerr") {
                         busy = true

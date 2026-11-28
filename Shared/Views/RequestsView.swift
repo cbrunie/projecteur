@@ -19,8 +19,7 @@ struct RequestsView: View {
     var body: some View {
         #if os(tvOS)
         // Comme Films et Séries : les filtres à gauche (toutes, puis chaque état), la liste à droite.
-        HStack(alignment: .top, spacing: 0) {
-            List {
+        FilterPage {
                 Button { status = nil } label: {
                     FilterRow(title: "Toutes", symbol: "tray.full") {
                         if status == nil { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
@@ -36,8 +35,7 @@ struct RequestsView: View {
                         }
                     }
                 }
-            }
-            .filterList()
+            } content: {
             list.padding(.horizontal, Metrics.margin)
         }
         #else

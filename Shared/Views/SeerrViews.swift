@@ -292,8 +292,7 @@ struct SeerrGridView: View {
     /// Comme Films et Séries : les filtres à gauche (films ou séries quand la liste mêle les deux, puis
     /// les genres présents), la grille à droite, qui charge la page suivante en arrivant au bout.
     private var tv: some View {
-        HStack(alignment: .top, spacing: 0) {
-            List {
+        FilterPage {
                 let kinds = Set(media.map(\.kind))
                 Button { kind = nil; genre = nil } label: {
                     FilterRow(title: "Tout", symbol: "square.grid.2x2") { check(kind == nil && genre == nil) }
@@ -315,8 +314,7 @@ struct SeerrGridView: View {
                         SectionTitle("Genres").padding(.top, 20).padding(.bottom, 6).padding(.leading, -11)
                     }
                 }
-            }
-            .filterList()
+            } content: {
             Group {
                 if media.isEmpty {
                     ScrollView { SkeletonGrid(count: 24).padding(.vertical) }
@@ -330,7 +328,6 @@ struct SeerrGridView: View {
             }
             .padding(.leading, -20)
         }
-        .padding(.leading, Metrics.margin)
         .task { if media.isEmpty { await more() } }
         .task {
             guard let seerr else { return }

@@ -160,8 +160,7 @@ struct LibraryView: View {
         #if os(tvOS)
         // Comme la bibliothèque de l'app TV : les tris et les genres en liste étroite à gauche, sous
         // l'onglet, et la grille de petites affiches sur tout le reste.
-        HStack(alignment: .top, spacing: 0) {
-            List {
+        FilterPage {
                 Section {
                     ForEach(Sort.allCases, id: \.self) { option in
                         Button { genre = nil; choose(option) } label: {
@@ -186,8 +185,7 @@ struct LibraryView: View {
                         SectionTitle("Genres").padding(.top, 20).padding(.bottom, 6).padding(.leading, -11)
                     }
                 }
-            }
-            .filterList()
+            } content: {
             Group {
                 if loaded {
                     // Grille ou sections en haut à droite ; rien à regrouper par ajout.

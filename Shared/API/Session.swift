@@ -24,8 +24,13 @@ final class Session {
     private(set) var jellyfin: Jellyfin?
     private(set) var seerr: Seerr?
     /// Le champ Serveur de l'écran de connexion.
-    var server = UserDefaults.standard.string(forKey: "server") ?? "http://"
-    var seerrServer = UserDefaults.standard.string(forKey: "seerr") ?? "http://"
+    /// Les serveurs, les mêmes pour tous les comptes (Comptes › Serveurs).
+    var server = UserDefaults.standard.string(forKey: "server") ?? "http://" {
+        didSet { UserDefaults.standard.set(server, forKey: "server") }
+    }
+    var seerrServer = UserDefaults.standard.string(forKey: "seerr") ?? "http://" {
+        didSet { UserDefaults.standard.set(seerrServer, forKey: "seerr") }
+    }
 
     var userName: String { current?.userName ?? "" }
 
@@ -84,6 +89,8 @@ final class Session {
     func login(username: String, password: String) async throws {
         let url = try serverURL()
         add(url, try await Jellyfin(server: url).authenticate(username: username, password: password))
+        // Les mêmes identifiants pour Seerr, s'il est renseigné : une seule saisie pour les deux.
+        if let current, seerrURL != nil { try? await connectSeerr(current, password: password) }
     }
 
     /// Affiche le code via `show`, attend que l'utilisateur l'approuve depuis un autre appareil.
@@ -166,6 +173,8 @@ final class Session {
 
     /// Le trousseau n'est pas observé : ce compteur fait redessiner les vues qui demandent `hasSeerr`.
     private var seerrVersion = 0
+
+    var hasSeerrServer: Bool { seerrURL != nil }
 
     func hasSeerr(_ account: Account) -> Bool {
         _ = seerrVersion
