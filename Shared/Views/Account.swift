@@ -51,6 +51,21 @@ struct RootView: View {
                 #if DEBUG
                 #if !os(tvOS)
                 .task { await DebugScroll.run() }
+                #if targetEnvironment(macCatalyst)
+                // `-windowSize 1440x900` : la fenêtre à la taille des captures du Mac App Store.
+                .task {
+                    let parts = UserDefaults.standard.string(forKey: "windowSize")?.split(separator: "x").compactMap { Double($0) } ?? []
+                    guard parts.count == 2 else { return }
+                    // Au premier plan, une fois la fenêtre ouverte : une fenêtre inactive grise ses boutons sur la capture.
+                    try? await Task.sleep(for: .seconds(4))
+                    let app = (NSClassFromString("NSApplication") as? NSObject.Type)?.value(forKey: "sharedApplication") as? NSObject
+                    app?.perform(NSSelectorFromString("activateIgnoringOtherApps:"), with: true)
+                    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                        scene.sizeRestrictions?.minimumSize = CGSize(width: parts[0], height: parts[1])
+                        scene.sizeRestrictions?.maximumSize = CGSize(width: parts[0], height: parts[1])
+                    }
+                }
+                #endif
                 // `-debugLibrary Movie` (ou `Series`) : la page Films ou Séries de la bibliothèque.
                 .task {
                     if let type = UserDefaults.standard.string(forKey: "debugLibrary") {
