@@ -22,7 +22,6 @@ struct SidebarRoot: View {
                 row("Accueil", "house", "home")
                 if seerr != nil { row("Découvrir", "sparkles", "discover") }
                 Section("Bibliothèque") {
-                    row("Récemment ajoutés", "clock", "recent")
                     row("Films", "film", "movies")
                     row("Séries", "tv", "shows")
                 }
@@ -40,11 +39,6 @@ struct SidebarRoot: View {
         switch page {
         case "search": Browser { SearchView() }
         case "discover": Browser(path: $discoverPath) { DiscoverView() }
-        case "recent":
-            Browser {
-                ItemGridPage(title: "Récemment ajoutés", query: ["includeItemTypes": "Movie,Series", "sortBy": "DateCreated",
-                                                                "sortOrder": "Descending", "limit": "60"])
-            }
         case "movies": Browser { LibraryView(type: "Movie", title: "Films") }
         case "shows": Browser { LibraryView(type: "Series", title: "Séries") }
         case "following": Browser { FollowingView() }
@@ -106,17 +100,11 @@ struct TVRoot: View {
                 Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
             }
             TabSection("Bibliothèque") {
-                Tab("Récemment ajoutés", systemImage: "clock", value: "recent") {
-                    Browser {
-                        ItemGridPage(title: "Récemment ajoutés", query: ["includeItemTypes": "Movie,Series", "sortBy": "DateCreated",
-                                                                        "sortOrder": "Descending", "limit": "60"])
-                    }
-                }
                 Tab("Films", systemImage: "film", value: "movies") { Browser { LibraryView(type: "Movie", title: "Films") } }
                 Tab("Séries", systemImage: "tv", value: "shows") { Browser { LibraryView(type: "Series", title: "Séries") } }
             }
-            // Le pied du Mac et de l'iPad, détaché par une section sans titre : hors d'une section,
-            // tvOS les remonterait en haut.
+            // Le pied du Mac et de l'iPad, détaché par une section sans titre (tvOS ne dessine pas de
+            // trait) : hors d'une section, il remonterait en haut.
             TabSection("") {
                 Tab("Suivis", systemImage: "heart", value: "following") { Browser { FollowingView() } }
                 if seerr != nil {
@@ -197,36 +185,6 @@ struct ProfilePicker: View {
 }
 #endif
 
-/// Une grille d'affiches pour une requête : les ajouts récents.
-struct ItemGridPage: View {
-    let title: String
-    let query: [String: String?]
-    @Environment(\.jellyfin) private var jellyfin
-    @State private var items: [Item]?
-
-    var body: some View {
-        ScrollView {
-            if let items {
-                if items.isEmpty {
-                    ContentUnavailableView(title, systemImage: "square.stack", description: Text("Rien pour l'instant."))
-                        .padding(.top, 120)
-                } else {
-                    PosterGrid(items: items).padding(.vertical)
-                }
-            } else {
-                SkeletonGrid(count: 24).padding(.vertical)
-            }
-        }
-        .navigationTitle(title)
-        .diskFirstTask { await load() }
-        .refreshable { await load() }
-        .reloadOnPlayback { await load() }
-    }
-
-    private func load() async {
-        if let found = try? await jellyfin.items(query) { items = found } else if !Jellyfin.fromDisk { items = items ?? [] }
-    }
-}
 /// Les suivis, comme ceux de Platine : les séries, les films et les épisodes mis en favori, en rayons.
 struct FollowingView: View {
     @Environment(\.jellyfin) private var jellyfin
