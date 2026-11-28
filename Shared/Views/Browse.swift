@@ -85,16 +85,21 @@ struct LibraryView: View {
     let type: String
     let title: String
     @Environment(\.jellyfin) private var jellyfin
-    @State private var items: [Item] = []
+    /// Toute la bibliothèque, dans l'ordre demandé ; le genre se filtre ici, sans requête.
+    @State private var all: [Item] = []
     @State private var sections: [LetterSection<Item>] = []
     @State private var loaded = false
     /// Par titre d'abord, avec la réglette, comme les albums de Platine ; un tri par bibliothèque.
     @AppStorage private var sort: Sort
+    /// Choisir de nouveau le tri en cours l'inverse, comme dans l'app TV.
+    @AppStorage private var ascending: Bool
+    @State private var genre: String?
 
     init(type: String, title: String) {
         self.type = type
         self.title = title
         _sort = AppStorage(wrappedValue: .name, "sort-\(type)")
+        _ascending = AppStorage(wrappedValue: true, "ascending-\(type)")
     }
 
     enum Sort: String, CaseIterable {
@@ -102,42 +107,110 @@ struct LibraryView: View {
         var label: String {
             switch self { case .added: "Ajout récent"; case .name: "Titre"; case .year: "Année"; case .rating: "Note" }
         }
+        var symbol: String {
+            switch self { case .added: "clock"; case .name: "textformat"; case .year: "calendar"; case .rating: "star" }
+        }
+    }
+
+    private var items: [Item] { genre.map { genre in all.filter { $0.genres?.contains(genre) == true } } ?? all }
+    private var genres: [String] { Array(Set(all.flatMap { $0.genres ?? [] })).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+
+    private func choose(_ new: Sort) {
+        if sort == new { ascending.toggle() } else { sort = new; ascending = new == .name }
     }
 
     var body: some View {
-        Group {
+        content
+            .navigationTitle(genre ?? title)
             #if !os(tvOS)
-            if sort == .name, !sections.isEmpty {
-                // La grille par lettre de Coulisse, celle des albums de Platine, avec sa réglette.
-                LetterGrid(sections, columns: PosterGrid.columns, spacing: Metrics.spacing * 1.5, margin: Metrics.margin,
-                           titleSize: Metrics.shelfTitle) { ItemCard(item: $0) }
-            } else {
-                grid
+            .toolbar {
+                Menu("Trier", systemImage: "arrow.up.arrow.down") {
+                    Section("Trier par") {
+                        ForEach(Sort.allCases, id: \.self) { option in
+                            Button { choose(option) } label: {
+                                if sort == option {
+                                    Label(option.label, systemImage: ascending ? "chevron.up" : "chevron.down")
+                                } else {
+                                    Text(option.label)
+                                }
+                            }
+                        }
+                    }
+                    if !genres.isEmpty {
+                        Picker("Genre", selection: $genre) {
+                            Text("Tous les genres").tag(String?.none)
+                            ForEach(genres, id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
             }
-            #else
-            grid
             #endif
-        }
-        .navigationTitle(title)
-        #if !os(tvOS)
-        .toolbar {
-            Menu("Trier", systemImage: "arrow.up.arrow.down") {
-                Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }
+            .diskFirstTask(id: "\(sort.rawValue)\(ascending)") { await load() }
+            .onChange(of: genre) { Task { sections = await Self.letters(items, byName: sort == .name && ascending) } }
+            .refreshable { await load() }
+            .reloadOnPlayback { await load() }
+    }
+
+    @ViewBuilder private var content: some View {
+        #if os(tvOS)
+        // Comme la bibliothèque de l'app TV : les tris et les genres en liste à gauche, la grille à droite.
+        HStack(alignment: .top, spacing: 40) {
+            List {
+                Section {
+                    ForEach(Sort.allCases, id: \.self) { option in
+                        Button { genre = nil; choose(option) } label: {
+                            HStack {
+                                row(option.label, option.symbol)
+                                if genre == nil, sort == option {
+                                    Image(systemName: ascending ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                if !genres.isEmpty {
+                    Section("Genres") {
+                        ForEach(genres, id: \.self) { name in
+                            Button { genre = name } label: {
+                                HStack {
+                                    row(name, "theatermasks")
+                                    if genre == name { Image(systemName: "checkmark").foregroundStyle(.secondary) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
+            .frame(width: 460)
+            grid
+        }
+        .padding(.leading, Metrics.margin)
+        #else
+        if sort == .name, ascending, !sections.isEmpty {
+            // La grille par lettre de Coulisse, celle des albums de Platine, avec sa réglette.
+            LetterGrid(sections, columns: PosterGrid.columns, spacing: Metrics.spacing * 1.5, margin: Metrics.margin,
+                       titleSize: Metrics.shelfTitle) { ItemCard(item: $0) }
+        } else {
+            grid
         }
         #endif
-        .diskFirstTask(id: sort) { await load() }
-        .refreshable { await load() }
-        .reloadOnPlayback { await load() }
     }
+
+    #if os(tvOS)
+    /// Une ligne de la liste : l'icône dans une colonne fixe, le texte aligné dessous.
+    private func row(_ title: String, _ symbol: String) -> some View {
+        HStack(spacing: 18) {
+            Image(systemName: symbol).font(.callout).frame(width: 34)
+            Text(title).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+    }
+    #endif
 
     private var grid: some View {
         ScrollView {
             if !loaded { SkeletonGrid(count: 24).padding(.vertical) }
-            #if os(tvOS)
-            Picker("Trier par", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.label) } }
-                .pickerStyle(.segmented).padding(.horizontal, Metrics.margin).padding(.bottom, 40)
-            #endif
             PosterGrid(items: items).padding(.vertical)
         }
     }
@@ -145,18 +218,16 @@ struct LibraryView: View {
     // ponytail: toute la bibliothèque d'un coup (quelques Mo pour 5 000 titres) ; paginer
     // avec startIndex/limit si de très grosses bibliothèques rament.
     private func load() async {
-        guard let all = try? await jellyfin.items([
+        guard let found = try? await jellyfin.items([
             "includeItemTypes": type, "sortBy": sort.rawValue + ",SortName",
-            "sortOrder": sort == .name ? "Ascending" : "Descending", "fields": "", "enableImageTypes": "Primary",
+            "sortOrder": ascending ? "Ascending" : "Descending", "fields": "Genres", "enableImageTypes": "Primary",
         ]) else {
             if !Jellyfin.fromDisk { loaded = true }
             return
         }
+        all = found
         // Ranger quelques milliers de titres par lettre : hors du fil principal.
-        let byName = sort == .name
-        let lettered = await Self.letters(all, byName: byName)
-        items = all
-        sections = lettered
+        sections = await Self.letters(items, byName: sort == .name && ascending)
         loaded = true
     }
 

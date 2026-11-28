@@ -197,6 +197,14 @@ nonisolated final class DemoServer: URLProtocol {
         if query["filters"]?.contains("IsFavorite") == true || query["isFavorite"] == "true" {
             items = items.filter { withUserData($0).userData?.isFavorite == true }
         }
+        // Le premier critère seulement ; « Ajout récent » suit l'ordre du catalogue.
+        // ponytail: pas de note dans le catalogue, « Note » garde l'ordre du catalogue.
+        switch query["sortBy"]?.split(separator: ",").first {
+        case "SortName"?: items.sort { ($0.name ?? "") < ($1.name ?? "") }
+        case "ProductionYear"?: items.sort { ($0.productionYear ?? 0) < ($1.productionYear ?? 0) }
+        default: break
+        }
+        if query["sortOrder"] == "Descending" { items.reverse() }
         return Array(items.prefix(query["limit"].flatMap(Int.init) ?? .max))
     }
 
