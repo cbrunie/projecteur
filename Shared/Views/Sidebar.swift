@@ -105,7 +105,8 @@ struct TVRoot: View {
             if seerr != nil {
                 Tab("Découvrir", systemImage: "sparkles", value: "discover") { Browser(path: $discoverPath) { DiscoverView() } }
             }
-            TabSection("Bibliothèque") {
+            // La bibliothèque sans titre : avec le pied détaché, un titre de plus ferait défiler la barre.
+            Group {
                 Tab("Récemment ajoutés", systemImage: "clock", value: "recent") {
                     Browser {
                         ItemGridPage(title: "Récemment ajoutés", query: ["includeItemTypes": "Movie,Series", "sortBy": "DateCreated",
