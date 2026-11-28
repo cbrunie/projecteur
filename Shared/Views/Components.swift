@@ -420,7 +420,8 @@ struct SectionTitle: View {
 
     var body: some View {
         #if os(tvOS)
-        Text(title).font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+        // Un formulaire les mettrait en capitales.
+        Text(title).font(.system(size: 24, weight: .semibold)).foregroundStyle(.white.opacity(0.6)).textCase(nil)
         #else
         Text(title)
         #endif

@@ -148,25 +148,6 @@ nonisolated struct Jellyfin {
         return components?.url
     }
 
-    /// Jellyfin attend l'image encodée en base64 dans le corps.
-    @concurrent
-    func uploadAvatar(_ jpeg: Data) async throws {
-        var components = URLComponents(url: server.appending(path: "UserImage"), resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "userId", value: userId)]
-        var request = URLRequest(url: components.url!)
-        request.httpMethod = "POST"
-        request.setValue(authorization, forHTTPHeaderField: "Authorization")
-        request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
-        request.httpBody = jpeg.base64EncodedData()
-        let (_, response) = try await URLSession.shared.data(for: request)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(code) else { throw Failure.status(code) }
-    }
-
-    func changePassword(current: String, new: String) async throws {
-        _ = try await data("POST", "Users/Password", ["userId": userId], body: ["CurrentPw": current, "NewPw": new])
-    }
-
     // MARK: Connexion
 
     func authenticate(username: String, password: String) async throws -> AuthResult {
