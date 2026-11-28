@@ -76,19 +76,21 @@ struct Artwork: View {
 struct TitleLogo: View {
     let item: Item
     var height: CGFloat
+    /// À gauche par défaut ; centré dans les en-têtes.
+    var alignment: Alignment = .leading
     @Environment(\.jellyfin) private var jellyfin
 
     var body: some View {
         AsyncImage(url: jellyfin.logo(item)) { phase in
             if let image = phase.image {
-                image.resizable().scaledToFit().frame(maxHeight: height, alignment: .leading)
+                image.resizable().scaledToFit().frame(maxHeight: height, alignment: alignment)
             } else if phase.error != nil || jellyfin.logo(item) == nil {
                 Text(item.seriesName ?? item.title).font(.largeTitle.bold()).lineLimit(2)
             } else {
                 Color.clear.frame(height: height)
             }
         }
-        .frame(maxWidth: height * 4, alignment: .leading)
+        .frame(maxWidth: height * 4, alignment: alignment)
     }
 }
 

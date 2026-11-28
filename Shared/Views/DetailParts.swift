@@ -192,7 +192,7 @@ struct RoundButton: View {
     }
 }
 
-/// Le bouton ☰ d'un titre Jellyfin : favori, vu et téléchargement en tête, puis les autres actions.
+/// Le « ••• » d'un titre Jellyfin : favori, vu et téléchargement en tête, puis les autres actions.
 struct ItemMenuButton: View {
     let item: Item
     @Environment(\.jellyfin) private var jellyfin
@@ -231,26 +231,32 @@ struct ItemMenuButton: View {
         } label: {
             MoreLabel()
         }
-        .foregroundStyle(.white)
-        .accessibilityLabel("Actions")
+        .moreButtonStyle()
     }
 
     /// Les pages se rechargent comme après une lecture.
     private func refresh() { NotificationCenter.default.post(name: .playbackEnded, object: nil) }
 }
 
-/// Le rond ⋮ qui ouvre les actions d'une fiche.
-struct MoreLabel: View {
-    var body: some View {
-        Image(systemName: "ellipsis")
-            .rotationEffect(.degrees(90))
-            .font(.headline)
-            .frame(width: 50, height: 50)
-            .glassEffect(.regular.interactive(), in: .circle)
+/// Le rond « ••• » qui ouvre les actions d'une fiche, de la même hauteur que le bouton voisin.
+extension View {
+    func moreButtonStyle() -> some View {
+        buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
+            .glassLabel()
+            .accessibilityLabel("Actions")
     }
 }
 
-/// Le ⋮ d'un titre du catalogue : demander (depuis l'en-tête), la bande-annonce et TMDB.
+/// L'icône « ••• ».
+struct MoreLabel: View {
+    var body: some View {
+        Image(systemName: "ellipsis").font(.headline).frame(width: 34, height: 34)
+    }
+}
+
+/// Le « ••• » d'un titre du catalogue : demander (depuis l'en-tête), la bande-annonce et TMDB.
 struct SeerrMenuButton: View {
     let media: SeerrMedia
     let trailer: URL?
@@ -270,8 +276,7 @@ struct SeerrMenuButton: View {
         } label: {
             MoreLabel()
         }
-        .foregroundStyle(.white)
-        .accessibilityLabel("Actions")
+        .moreButtonStyle()
     }
 }
 
