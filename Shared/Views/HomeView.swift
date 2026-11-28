@@ -48,20 +48,12 @@ struct HomeView: View {
         .refreshable { await load() }
         .reloadOnPlayback { await load() }
         #if !os(tvOS)
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        // Le titre de la page posé sur l'affiche, comme Découvrir.
-        .overlay(alignment: .topLeading) {
-            if featured?.isEmpty != true {
-                Text("Accueil").font(.display(34, relativeTo: .largeTitle))
-                    .shadow(color: .black.opacity(0.5), radius: 8)
-                    .padding(.horizontal, Metrics.margin)
-                    .allowsHitTesting(false)
-            }
-        }
-        // Le compte en haut à droite, comme l'app TV ; sur Apple TV, Réglages est un onglet.
-        // Comme Platine : le compte, les téléchargements et les demandes derrière l'avatar.
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 10) {
+        // Le vrai titre de navigation, posé sur l'affiche : il se replie dans la barre au défilement,
+        // comme dans la Bibliothèque et dans Platine.
+        .navigationTitle("Accueil")
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Compte", systemImage: "person.crop.circle") { settings = true }
                     NavigationLink(value: DownloadsRoute()) { Label("Téléchargements", systemImage: "arrow.down.circle") }
@@ -69,14 +61,10 @@ struct HomeView: View {
                         NavigationLink(value: RequestsRoute()) { Label("Demandes", systemImage: "tray.and.arrow.down") }
                     }
                 } label: {
-                    Image(systemName: "person.crop.circle").font(.title3).frame(width: 34, height: 34)
+                    Image(systemName: "person.crop.circle")
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .glassLabel()
                 .accessibilityLabel("Compte, téléchargements et demandes")
             }
-            .padding(.horizontal, Metrics.margin)
         }
 
         #if DEBUG

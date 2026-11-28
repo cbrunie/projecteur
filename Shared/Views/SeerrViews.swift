@@ -77,20 +77,10 @@ struct DiscoverView: View {
             .padding(.bottom, Metrics.margin)
         }
         .fullBleed(!trending.isEmpty)
-        #if !os(tvOS)
-        // Le titre de la page posé sur l'affiche, comme un grand titre de navigation.
-        .overlay(alignment: .topLeading) {
-            if !trending.isEmpty {
-                Text("Découvrir").font(.display(34, relativeTo: .largeTitle))
-                    .shadow(color: .black.opacity(0.5), radius: 8)
-                    .padding(.horizontal, Metrics.margin)
-                    .allowsHitTesting(false)
-            }
-        }
-        #endif
+        // Le vrai titre de navigation, posé sur l'affiche : il se replie dans la barre au défilement.
         .navigationTitle("Découvrir")
         #if !os(tvOS)
-        .toolbarVisibility(trending.isEmpty ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         #endif
         .navigationDestination(for: SeerrList.self) { SeerrGridView(list: $0).pageBackground() }
         .diskFirstTask { await load() }
