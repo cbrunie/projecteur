@@ -164,7 +164,13 @@ final class Session {
         seerr = Seerr(server: url)
     }
 
-    func hasSeerr(_ account: Account) -> Bool { Keychain.token(for: Self.seerrKey(account.id)) != nil }
+    /// Le trousseau n'est pas observé : ce compteur fait redessiner les vues qui demandent `hasSeerr`.
+    private var seerrVersion = 0
+
+    func hasSeerr(_ account: Account) -> Bool {
+        _ = seerrVersion
+        return Keychain.token(for: Self.seerrKey(account.id)) != nil
+    }
 
     /// Connecte Seerr pour un compte, avec son mot de passe Jellyfin, puis revient au compte en cours.
     func connectSeerr(_ account: Account, password: String) async throws {
@@ -175,11 +181,13 @@ final class Session {
         guard let cookie = seerrCookie() else { throw URLError(.userAuthenticationRequired) }
         Keychain.set(cookie, for: Self.seerrKey(account.id))
         UserDefaults.standard.set(url.absoluteString, forKey: "seerr")
+        seerrVersion += 1
     }
 
     func disconnectSeerr(_ account: Account) async {
         if account == current { await seerr?.logout() }
         Keychain.set(nil, for: Self.seerrKey(account.id))
+        seerrVersion += 1
         restoreSeerr()
     }
 }

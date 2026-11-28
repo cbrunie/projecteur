@@ -308,118 +308,132 @@ struct LoginView: View {
     }
 }
 
-/// Les comptes, en médaillons comme « Qui regarde ? », et « + » pour en ajouter un.
-/// Un compte touché : l'utiliser, connecter ou déconnecter son Seerr, le déconnecter.
+/// Les comptes. Sur Apple TV, comme Films et Séries : la liste des comptes à gauche (et « Ajouter »),
+/// le compte choisi à droite. Ailleurs, une liste dont chaque compte ouvre le sien.
 struct SettingsView: View {
     @Environment(Session.self) private var session
     @State private var adding = false
     @State private var chosen: Account?
-    @State private var seerrFor: Account?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: Metrics.wide ? 60 : 28) {
-                        ForEach(session.accounts) { account in
-                            Button { chosen = account } label: {
-                                ProfileBubble(name: account.userName, avatar: account.avatar,
-                                              caption: session.hasSeerr(account) ? "Seerr" : nil,
-                                              current: account == session.current)
-                            }
-                            .buttonStyle(.bubble)
+        content
+            #if !os(tvOS)
+            .navigationTitle("Comptes")
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            #if os(tvOS)
+            // Une feuille de tvOS prend la taille de son contenu : le formulaire, sans taille propre, s'y écrase.
+            .fullScreenCover(isPresented: $adding) { LoginView() }
+            #else
+            .sheet(isPresented: $adding) { LoginView() }
+            #endif
+            #if DEBUG
+            // `-debugAddAccount YES` : la feuille d'ajout de compte, pour les captures.
+            .task { if UserDefaults.standard.bool(forKey: "debugAddAccount") { adding = true } }
+            #endif
+    }
+
+    @ViewBuilder private var content: some View {
+        #if os(tvOS)
+        HStack(alignment: .top, spacing: 0) {
+            List {
+                ForEach(session.accounts) { account in
+                    Button { chosen = account } label: {
+                        FilterRow(title: account.userName, symbol: "person.crop.circle") {
+                            if account == session.current { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
                         }
-                        Button { adding = true } label: {
-                            ProfileBubble(name: "Ajouter", symbol: "plus")
-                        }
-                        .buttonStyle(.bubble)
-                        .accessibilityLabel("Ajouter un compte ou un serveur")
                     }
-                    .padding(.vertical, 30)
-                    .padding(.horizontal, Metrics.margin)
                 }
-                .scrollClipDisabled()
-                .scrollIndicators(.never)
-                .padding(.horizontal, -Metrics.margin)
-                Text("Touchez un compte pour l'utiliser, connecter son Seerr (Jellyseerr ou Overseerr, avec son mot de passe Jellyfin : ses demandes sont à son nom) ou le déconnecter.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                Button { adding = true } label: { FilterRow(title: "Ajouter", symbol: "plus") {} }
             }
-            .padding(Metrics.margin)
-        }
-        #if !os(tvOS)
-        .navigationTitle("Comptes")
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .confirmationDialog(chosen?.userName ?? "", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }),
-                            titleVisibility: .visible, presenting: chosen) { account in
-            if account != session.current { Button("Utiliser ce compte") { session.use(account) } }
-            if session.hasSeerr(account) {
-                Button("Déconnecter Seerr", role: .destructive) { Task { await session.disconnectSeerr(account) } }
-            } else {
-                Button("Connecter Seerr") { seerrFor = account }
+            .filterList()
+            if let account = chosen ?? session.current {
+                AccountForm(account: account).id(account.id)
             }
-            Button("Se déconnecter", role: .destructive) { Task { await session.remove(account) } }
         }
-        #if os(tvOS)
-        .fullScreenCover(item: $seerrFor) { account in SeerrLoginView(account: account) }
+        .padding(.leading, Metrics.margin)
         #else
-        .sheet(item: $seerrFor) { account in SeerrLoginView(account: account) }
-        #endif
-        #if os(tvOS)
-        // Une feuille de tvOS prend la taille de son contenu : le formulaire, sans taille propre, s'y écrase.
-        .fullScreenCover(isPresented: $adding) { LoginView() }
-        #else
-        .sheet(isPresented: $adding) { LoginView() }
-        #endif
-        #if DEBUG
-        // `-debugAddAccount YES` : la feuille d'ajout de compte, pour les captures.
-        .task { if UserDefaults.standard.bool(forKey: "debugAddAccount") { adding = true } }
+        Form {
+            Section {
+                ForEach(session.accounts) { account in
+                    NavigationLink { AccountForm(account: account).pageBackground() } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(account.userName)
+                                Text(account.server).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if account == session.current { Image(systemName: "checkmark").foregroundStyle(Color.brand) }
+                        }
+                    }
+                }
+                Button("Ajouter un compte ou un serveur", systemImage: "plus") { adding = true }
+            }
+            .rowBackground()
+        }
         #endif
     }
 }
 
-/// Connecter Seerr pour un compte : l'adresse du serveur et le mot de passe Jellyfin du compte.
-struct SeerrLoginView: View {
+/// Un compte : l'utiliser, son Seerr (Jellyseerr ou Overseerr, avec son mot de passe Jellyfin : ses
+/// demandes sont à son nom), et le déconnecter.
+struct AccountForm: View {
     let account: Account
     @Environment(Session.self) private var session
-    @Environment(\.dismiss) private var dismiss
     @State private var password = ""
     @State private var busy = false
     @State private var error: String?
 
     var body: some View {
         @Bindable var session = session
-        NavigationStack {
-            Form {
-                Section {
+        Form {
+            Section {
+                LabeledContent("Serveur", value: account.server)
+                if account != session.current {
+                    Button("Utiliser ce compte", systemImage: "arrow.right.circle") { session.use(account) }
+                }
+            } header: {
+                SectionTitle(account.userName)
+            }
+            .rowBackground()
+
+            Section {
+                if session.hasSeerr(account) {
+                    LabeledContent("Serveur", value: session.seerrServer)
+                    Button("Déconnecter Seerr", role: .destructive) { Task { await session.disconnectSeerr(account) } }
+                } else {
                     TextField("Adresse (http://192.168.1.10:5055)", text: $session.seerrServer)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    SecureField("Mot de passe Jellyfin de \(account.userName)", text: $password)
-                } header: {
-                    SectionTitle("Jellyseerr / Overseerr")
-                } footer: {
-                    if let error { Text(error).foregroundStyle(.red) }
-                }
-                .rowBackground()
-                Section {
-                    Button(busy ? "Connexion…" : "Connecter") {
+                    SecureField("Mot de passe Jellyfin", text: $password)
+                    Button(busy ? "Connexion…" : "Connecter Seerr") {
                         busy = true
                         Task {
-                            do { try await session.connectSeerr(account, password: password); dismiss() }
+                            do { try await session.connectSeerr(account, password: password); password = ""; error = nil }
                             catch { self.error = error.localizedDescription }
                             busy = false
                         }
                     }
                     .disabled(busy || password.isEmpty)
+                    if let error { Text(error).foregroundStyle(.red) }
                 }
-                .rowBackground()
+            } header: {
+                SectionTitle("Jellyseerr / Overseerr")
+            } footer: {
+                Text("Avec le compte Jellyfin : les demandes sont à son nom.")
             }
-            .navigationTitle(account.userName)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+            .rowBackground()
+
+            Section {
+                Button("Se déconnecter", role: .destructive) { Task { await session.remove(account) } }
+            }
+            .rowBackground()
         }
-        .pageBackground()
+        #if !os(tvOS)
+        .navigationTitle(account.userName)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }
 
