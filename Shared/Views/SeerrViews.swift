@@ -364,7 +364,8 @@ struct SeerrDetailView: View {
                            genres: (shown.genres ?? []).map(\.name), certification: shown.certification,
                            overview: shown.overview, facts: facts, score: score,
                            credit: director.map { "\(shown.kind == "tv" ? "Une série de" : "Un film de") \($0.name)" },
-                           openCredit: director.map { person in { open(PersonRoute(tmdb: person.id, name: person.name)) } }) {
+                           openCredit: director.map { person in { open(PersonRoute(tmdb: person.id, name: person.name)) } },
+                           creditPhoto: director?.photo) {
                     // Dans la bibliothèque : la même fiche qu'un titre de Jellyfin, seul le bouton change.
                     if available, let libraryItem {
                         PlayButton(item: libraryItem, prominent: false)

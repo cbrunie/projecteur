@@ -58,6 +58,8 @@ struct DetailHero<Actions: View>: View {
     /// « Un film de Cristian Mungiu » sous le titre, et ce qu'ouvre un toucher dessus.
     var credit: String? = nil
     var openCredit: (() -> Void)? = nil
+    /// La photo du réalisateur, pour la page d'informations de l'Apple TV.
+    var creditPhoto: URL? = nil
     @ViewBuilder var actions: Actions
 
     @State private var expanded = false
@@ -113,15 +115,11 @@ struct DetailHero<Actions: View>: View {
                                 .shadow(color: .black.opacity(0.5), radius: 6)
                         }
                         .buttonStyle(FocusTextStyle())
-                        .fullScreenCover(isPresented: $expanded) {
-                            VStack(alignment: .leading, spacing: 30) {
-                                Text(title).font(.display(Metrics.heroTitle * 0.7, relativeTo: .title))
-                                Text(overview).font(.title3)
-                            }
-                            .frame(maxWidth: 1100, alignment: .leading)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(.ultraThinMaterial)
-                        }
+                        .fullScreenCover(isPresented: $expanded) { infoPage }
+                        #if DEBUG
+                        // `-debugInfo YES` : la page d'informations ouverte, pour les captures.
+                        .task { if UserDefaults.standard.bool(forKey: "debugInfo") { expanded = true } }
+                        #endif
                         #else
                         Text(overview).font(.callout).lineLimit(expanded ? nil : 3)
                             .shadow(color: .black.opacity(0.5), radius: 6)
@@ -208,13 +206,57 @@ struct DetailHero<Actions: View>: View {
     }
 
     /// « 2024 • 1 h 7 [16+] [TMDB] 79 % »
-    private var factsRow: some View {
+    #if os(tvOS)
+    /// Toutes les informations d'un coup, comme l'app TV : l'affiche, le titre, les genres, l'année,
+    /// la durée et les notes, le réalisateur avec sa photo, puis le résumé en entier.
+    private var infoPage: some View {
+        HStack(alignment: .top, spacing: 70) {
+            Artwork(url: poster)
+                .frame(width: 400, height: 600)
+                .clipShape(.rect(cornerRadius: Metrics.corner))
+                .shadow(color: .black.opacity(0.5), radius: 30, y: 20)
+            VStack(alignment: .leading, spacing: 26) {
+                Text(title).font(.display(56, relativeTo: .title)).lineLimit(2)
+                if !genres.isEmpty {
+                    Text(genres.joined(separator: " • ")).font(.headline)
+                }
+                facts(.callout.weight(.medium))
+                if let credit {
+                    HStack(spacing: 18) {
+                        Artwork(url: creditPhoto)
+                            .frame(width: 84, height: 84)
+                            .clipShape(.circle)
+                        Text(credit).font(.headline)
+                    }
+                }
+                if let overview, !overview.isEmpty {
+                    Text(overview).font(.callout).foregroundStyle(.secondary).lineLimit(14)
+                }
+            }
+            .frame(maxWidth: 1050, alignment: .leading)
+        }
+        .padding(90)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            // Un fond plein dessous : le flou s'efface sur les bords et laisserait voir la fiche.
+            ZStack {
+                Color.base100
+                Artwork(url: image).blur(radius: 70).overlay(Color.black.opacity(0.65))
+            }
+            .ignoresSafeArea()
+        }
+    }
+    #endif
+
+    private var factsRow: some View { facts(.caption.weight(.medium)) }
+
+    private func facts(_ font: Font) -> some View {
         HStack(spacing: 10) {
             if !facts.isEmpty { Text(facts.joined(separator: " • ")) }
             if let certification { Badge(text: certification) }
             if let score { TMDBScore(percent: score) }
         }
-        .font(.caption.weight(.medium))
+        .font(font)
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .minimumScaleFactor(0.8)

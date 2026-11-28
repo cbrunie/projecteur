@@ -71,7 +71,8 @@ struct DetailView: View {
                    title: shown.type == "Episode" ? shown.seriesName ?? shown.title : shown.title,
                    genres: shown.genres ?? [], certification: shown.officialRating,
                    overview: shown.overview, facts: facts, score: score, credit: credit,
-                   openCredit: directors.first.map { director in { open(Item(id: director.id, name: director.name, type: "Person")) } }) {
+                   openCredit: directors.first.map { director in { open(Item(id: director.id, name: director.name, type: "Person")) } },
+                   creditPhoto: directors.first.flatMap { jellyfin.image($0.id, width: 300) }) {
             if !shown.isFolder || isSeries { PlayButton(item: shown, prominent: false) }
             ItemMenuButton(item: shown)
         }
