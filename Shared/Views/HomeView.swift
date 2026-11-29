@@ -87,8 +87,10 @@ struct HomeView: View {
                                                   "fields": Jellyfin.listFields + ",Genres,OfficialRating", "isPlayed": "false"])
         async let latest = Self.latest(jellyfin)
         if let found = await featured { self.featured = found }
-        if let found = await resume { self.resume = found }
-        if let found = await nextUp { self.nextUp = found }
+        // Ensemble : les rayons de chacun réunis, ceux du premier profil d'abord.
+        let others = Session.shared.companionClients.map(\.jellyfin)
+        if let found = await resume { self.resume = await Self.together(found, others) { try await $0.resume() } }
+        if let found = await nextUp { self.nextUp = await Self.together(found, others) { try await $0.nextUp() } }
         do {
             self.latest = try await latest
             error = nil
@@ -101,6 +103,16 @@ struct HomeView: View {
             self.resume = self.resume ?? []
             self.latest = self.latest ?? []
         }
+    }
+
+    /// Un rayon et ceux des autres profils, sans doublon.
+    private static func together(_ lead: [Item], _ others: [Jellyfin], _ fetch: (Jellyfin) async throws -> [Item]) async -> [Item] {
+        var all = lead
+        var seen = Set(lead.map(\.id))
+        for other in others {
+            for item in (try? await fetch(other)) ?? [] where seen.insert(item.id).inserted { all.append(item) }
+        }
+        return all
     }
 
     /// Les derniers ajouts de chaque bibliothèque, toutes en même temps.

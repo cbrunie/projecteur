@@ -27,11 +27,11 @@ final class Session {
     /// enregistre aussi leur progression et leur « vu ». Le temps d'une séance, jamais gardé.
     var companions: [Account] = []
 
-    /// Leurs clients Jellyfin, chacun avec son jeton.
-    var companionClients: [Jellyfin] {
+    /// Chacun avec son client Jellyfin, à son jeton.
+    var companionClients: [(account: Account, jellyfin: Jellyfin)] {
         companions.compactMap { account in
             guard let url = URL(string: account.server), let token = Keychain.token(for: account.id) else { return nil }
-            return Jellyfin(server: url, token: token, userId: account.userId)
+            return (account, Jellyfin(server: url, token: token, userId: account.userId))
         }
     }
     /// Le champ Serveur de l'écran de connexion.

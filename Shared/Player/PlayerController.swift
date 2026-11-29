@@ -52,9 +52,35 @@ final class PlayerController: PlayerBase {
         // Une vidéo en PiP laisse la place à la nouvelle.
         NowPlaying.shared.controller?.closeFromMiniPlayer()
         #endif
-        let controller = PlayerController(jellyfin: jellyfin, item: item, audio: audio, subtitle: subtitle)
-        top.present(controller, animated: true)
-        controller.start(item, at: fromStart ? 0 : item.resumeSeconds)
+        func present(at seconds: Double) {
+            let controller = PlayerController(jellyfin: jellyfin, item: item, audio: audio, subtitle: subtitle)
+            top.present(controller, animated: true)
+            controller.start(item, at: seconds)
+        }
+        let others = Session.shared.companionClients
+        guard !fromStart, !others.isEmpty else { return present(at: fromStart ? 0 : item.resumeSeconds) }
+        // Ensemble : chacun peut en être ailleurs. Les mêmes positions (à la minute près) ne demandent rien.
+        Task {
+            var spots = [(name: Session.shared.userName, seconds: item.resumeSeconds)]
+            for (account, other) in others {
+                spots.append((account.userName, (try? await other.item(item.id))?.resumeSeconds ?? 0))
+            }
+            let distinct = Dictionary(grouping: spots) { Int($0.seconds / 60) }
+            guard distinct.count > 1 else { return present(at: item.resumeSeconds) }
+            let alert = UIAlertController(title: "Reprendre où ?", message: item.title, preferredStyle: .alert)
+            for (_, group) in distinct.sorted(by: { $0.key > $1.key }) where group[0].seconds >= 60 {
+                let seconds = group[0].seconds
+                let time = Duration.seconds(seconds).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+                alert.addAction(UIAlertAction(title: "Reprendre à \(time) (\(group.map(\.name).joined(separator: ", ")))", style: .default) { _ in
+                    present(at: seconds)
+                })
+            }
+            let fresh = spots.filter { $0.seconds < 60 }.map(\.name)
+            let start = fresh.isEmpty ? "Depuis le début" : "Depuis le début (\(fresh.joined(separator: ", ")))"
+            alert.addAction(UIAlertAction(title: start, style: .default) { _ in present(at: 0) })
+            alert.addAction(UIAlertAction(title: "Annuler", style: .cancel))
+            top.present(alert, animated: true)
+        }
     }
 
     private init(jellyfin: Jellyfin, item: Item, audio: Int?, subtitle: Int?) {
@@ -368,7 +394,7 @@ final class PlayerController: PlayerBase {
         // Ceux qui regardent ensemble : leur position, et « vu » passé 90 % à l'arrêt.
         let ticks = (seconds.isFinite ? seconds : 0).ticks
         let finished = event == "/Stopped" && item.runtime > 0 && seconds / item.runtime > 0.9
-        for other in Session.shared.companionClients {
+        for (_, other) in Session.shared.companionClients {
             if finished { try? await other.setPlayed(item.id, true) } else { await other.savePosition(item.id, ticks: ticks) }
         }
         await jellyfin.report(event, [
