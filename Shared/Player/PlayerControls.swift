@@ -104,6 +104,9 @@ struct PlayerControls: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
+    /// La souris est sur la bulle du son : la barre de volume en sort.
+    @State private var volumeOpen = false
+
     /// Un iPhone en portrait : peu de largeur pour les menus.
     private var portrait: Bool { horizontalSizeClass == .compact && verticalSizeClass == .regular }
 
@@ -173,7 +176,8 @@ struct PlayerControls: View {
                 .padding(.horizontal, 4)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 Spacer()
-                // Le haut-parleur, puis la barre de volume.
+                // Le haut-parleur ; la barre de volume sort de sa bulle au survol (Mac), toujours là au doigt.
+                let showsVolume = !Self.mac || volumeOpen || model.adjustingVolume
                 HStack(spacing: 6) {
                     Button { model.controller?.toggleMute() } label: {
                         Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.3.fill")
@@ -182,10 +186,20 @@ struct PlayerControls: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(model.isMuted ? "Remettre le son" : "Couper le son")
-                    .padding(.leading, 4)
-                    VolumeBar(model: model).frame(width: 120).padding(.trailing, 14)
+                    .padding(.horizontal, showsVolume ? 0 : 4)
+                    .padding(.leading, showsVolume ? 4 : 0)
+                    if showsVolume {
+                        VolumeBar(model: model).frame(width: 120).padding(.trailing, 14)
+                            // Elle glisse depuis le haut-parleur en apparaissant, sans sortir de la bulle.
+                            .transition(.opacity.combined(with: .offset(x: -24)))
+                    }
                 }
+                .clipShape(.capsule)
                 .glassEffect(.regular.interactive(), in: .capsule)
+                .onHover { inside in
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { volumeOpen = inside }
+                }
+                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsVolume)
             }
 
             Spacer()
