@@ -198,9 +198,12 @@ struct PlayerControls: View {
                     }
                     .frame(width: 76, height: 76)
                 }
-                // Le bouton de verre du système, comme l'app TV : reflet, survol et appui natifs.
+                // Le bouton de verre du système, comme l'app TV : reflet, survol et appui natifs. Sans teinte :
+                // la teinte blanche des commandes en ferait un disque blanc.
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
+                .tint(nil)
+                .foregroundStyle(.white)
                 .accessibilityLabel(model.isPlaying ? "Pause" : "Lecture")
                 circle("goforward.30", "Avancer de 30 secondes", size: 56) { model.controller?.skip(30); model.scheduleHide() }
             }
@@ -333,6 +336,8 @@ struct PlayerControls: View {
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
+        .tint(nil)
+        .foregroundStyle(.white)
         .accessibilityLabel(label)
     }
 
