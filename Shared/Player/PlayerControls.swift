@@ -258,30 +258,27 @@ struct PlayerControls: View {
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("Réglages de lecture")
         } else {
-            HStack(spacing: 0) {
-                Menu { speedPicker } label: { Image(systemName: "gauge.with.dots.needle.67percent").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Vitesse")
-                if model.audioTracks.count > 1 {
-                    Menu { audioPicker } label: { Image(systemName: "waveform").frame(width: 44, height: 44) }
-                        .accessibilityLabel("Piste audio")
-                }
-                if !model.subtitleTracks.isEmpty {
-                    Menu { subtitlePicker } label: { Image(systemName: "captions.bubble").frame(width: 44, height: 44) }
-                        .accessibilityLabel("Sous-titres")
-                }
-                if model.online {
-                    Menu { qualityPicker } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
-                        .accessibilityLabel("Qualité")
-                }
+            // Comme JellyTV : une pastille, quatre icônes espacées, sans le cadre que le Mac met aux menus.
+            HStack(spacing: 2) {
+                menu("gauge.with.dots.needle.67percent", "Vitesse") { speedPicker }
+                if model.audioTracks.count > 1 { menu("waveform", "Piste audio") { audioPicker } }
+                if !model.subtitleTracks.isEmpty { menu("captions.bubble", "Sous-titres") { subtitlePicker } }
+                if model.online { menu("gearshape", "Qualité") { qualityPicker } }
             }
-            .font(.title3)
-            // Des icônes seules, sans le chevron que le Mac ajoute aux menus.
-            .menuIndicator(.hidden)
-            .padding(.horizontal, menuCount > 1 ? 4 : 0)
-            // Un seul bouton est rond ; plusieurs se partagent une pastille.
-            .glassEffect(.regular.interactive(), in: menuCount > 1 ? AnyShape(.capsule) : AnyShape(.circle))
+            .padding(.horizontal, 6)
+            .glassEffect(.regular.interactive(), in: .capsule)
             .onTapGesture { model.scheduleHide() }
         }
+    }
+
+    private func menu<Content: View>(_ symbol: String, _ label: String, @ViewBuilder content: () -> Content) -> some View {
+        Menu { content() } label: {
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel(label)
     }
 
     private var speedPicker: some View {
@@ -309,17 +306,21 @@ struct PlayerControls: View {
         }
     }
 
-    /// L'écoulé, la barre, la durée ; l'heure de fin sous la durée.
+    /// La barre de l'Apple TV : sur toute la largeur, l'écoulé dessous à gauche, le restant à droite
+    /// (et l'heure de fin, en plus discret).
     private var scrubber: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            HStack(spacing: 14) {
-                Text(time(model.scrubbing ?? model.elapsed)).frame(minWidth: 52, alignment: .leading)
-                Scrubber(model: model)
-                Text(time(model.duration)).frame(minWidth: 52, alignment: .trailing)
+        VStack(spacing: 6) {
+            Scrubber(model: model)
+            HStack {
+                Text(time(model.scrubbing ?? model.elapsed))
+                Spacer()
+                Text("Se termine à \(model.endTime.formatted(date: .omitted, time: .shortened))")
+                    .foregroundStyle(.white.opacity(0.55))
+                    .padding(.trailing, 8)
+                Text("-" + time(max(0, model.duration - (model.scrubbing ?? model.elapsed))))
             }
-            .font(.caption.weight(.semibold)).monospacedDigit()
-            Text("Se termine à \(model.endTime.formatted(date: .omitted, time: .shortened))")
-                .font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.65))
+            .font(.callout.weight(.semibold)).monospacedDigit()
+            .foregroundStyle(.white.opacity(0.85))
         }
     }
 
@@ -352,12 +353,23 @@ struct Scrubber: View {
         GeometryReader { geometry in
             let position = model.scrubbing ?? model.elapsed
             let progress = model.duration > 0 ? min(max(position / model.duration, 0), 1) : 0
+            let active = dragging || model.hovering != nil
+            let target = model.scrubbing ?? model.hovering
+            // Comme la barre de l'Apple TV : fine au repos, plus épaisse sous la souris ; un trait blanc
+            // marque l'endroit visé.
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.3))
-                Capsule().fill(.white).frame(width: geometry.size.width * progress)
+                Capsule().fill(.white.opacity(0.25))
+                Capsule().fill(.white.opacity(0.9)).frame(width: geometry.size.width * progress)
             }
-            .frame(height: dragging ? 12 : 6)
+            .frame(height: active ? 10 : 6)
             .frame(maxHeight: .infinity)
+            .overlay(alignment: .leading) {
+                if let target, model.duration > 0 {
+                    Capsule().fill(.white).frame(width: 3, height: 20)
+                        .offset(x: geometry.size.width * min(max(target / model.duration, 0), 1) - 1.5)
+                        .allowsHitTesting(false)
+                }
+            }
             // L'aperçu au-dessus de l'endroit visé (au doigt ou sous la souris), sans sortir de l'écran.
             .overlay(alignment: .bottomLeading) {
                 if let preview = model.preview, let target = model.scrubbing ?? model.hovering, model.duration > 0 {
@@ -409,6 +421,7 @@ struct Scrubber: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .animation(.snappy(duration: 0.2), value: dragging)
+        .animation(.snappy(duration: 0.2), value: model.hovering == nil)
         .accessibilityElement()
         .accessibilityLabel("Position")
         .accessibilityValue(Duration.seconds(model.elapsed).formatted(.time(pattern: .hourMinuteSecond)))
