@@ -149,7 +149,7 @@ struct PlayerControls: View {
     private var controls: some View {
         VStack(spacing: 0) {
             // En haut, comme l'app TV d'Apple sur Mac : une pastille à gauche (fermer, PiP, AirPlay), le
-            // volume à droite, haut-parleur au bout.
+            // volume à droite.
             HStack(spacing: 12) {
                 HStack(spacing: 0) {
                     Button { model.controller?.closePlayer() } label: {
@@ -169,8 +169,8 @@ struct PlayerControls: View {
                 .padding(.horizontal, 6)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 Spacer()
+                // Le haut-parleur d'abord, la barre derrière lui.
                 HStack(spacing: 4) {
-                    VolumeBar(model: model).frame(width: 110).padding(.leading, 16)
                     Button { model.controller?.toggleMute() } label: {
                         Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                             .font(.body.weight(.semibold))
@@ -178,7 +178,8 @@ struct PlayerControls: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(model.isMuted ? "Remettre le son" : "Couper le son")
-                    .padding(.trailing, 6)
+                    .padding(.leading, 6)
+                    VolumeBar(model: model).frame(width: 110).padding(.trailing, 16)
                 }
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
