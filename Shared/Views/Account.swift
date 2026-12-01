@@ -63,6 +63,11 @@ struct RootView: View {
                         tab = "home"
                         homePath.append(latest)
                     }
+                    // `-debugOpenItem <id>` : la fiche d'un élément donné.
+                    if let id = UserDefaults.standard.string(forKey: "debugOpenItem"), let item = try? await jellyfin.item(id) {
+                        tab = "home"
+                        homePath.append(item)
+                    }
                     // `-debugOpenPerson YES` : le premier acteur du dernier film ajouté.
                     if UserDefaults.standard.bool(forKey: "debugOpenPerson"),
                        let latest = try? await jellyfin.items(["includeItemTypes": "Movie", "sortBy": "DateCreated",

@@ -517,8 +517,9 @@ final class SkipButton: UIButton {
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 80),
             widthAnchor.constraint(greaterThanOrEqualToConstant: 290),
+            // Au-dessus de la rangée d'icônes (audio, sous-titres) et de la barre du lecteur.
             trailingAnchor.constraint(equalTo: controller.view.trailingAnchor, constant: -150),
-            bottomAnchor.constraint(equalTo: controller.view.bottomAnchor, constant: -190),
+            bottomAnchor.constraint(equalTo: controller.view.bottomAnchor, constant: -300),
         ])
         alpha = 0
         UIView.animate(withDuration: 0.25) { self.alpha = 1 }
