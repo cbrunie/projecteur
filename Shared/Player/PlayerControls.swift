@@ -451,35 +451,15 @@ struct VolumeBar: View {
     @Bindable var model: PlayerModel
 
     var body: some View {
-        // Une barre blanche et un bouton de verre liquide, comme l'app TV d'Apple. Pas le curseur du
-        // système : sur Mac il prend la couleur d'accent (bleu) quoi qu'on lui demande.
-        GeometryReader { geometry in
-            let level = CGFloat(model.isMuted ? 0 : model.volume)
-            let knob: CGFloat = 18
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.25)).frame(height: 4)
-                Capsule().fill(.white).frame(width: max(level * geometry.size.width, 0), height: 4)
-                Circle().fill(.white.opacity(0.9))
-                    .glassEffect(.regular.interactive(), in: .circle)
-                    .frame(width: knob, height: knob)
-                    .scaleEffect(model.adjustingVolume ? 1.2 : 1)
-                    .offset(x: min(max(level * geometry.size.width - knob / 2, 0), geometry.size.width - knob))
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { drag in
-                    model.adjustingVolume = true
-                    model.volume = Float(min(max(drag.location.x / geometry.size.width, 0), 1))
-                    model.controller?.setVolume(model.volume)
-                }
-                .onEnded { _ in
-                    model.adjustingVolume = false
-                    model.scheduleHide()
-                })
+        // Le curseur du système, avec son bouton natif ; par UIKit, qui laisse choisir la couleur de la
+        // partie remplie (le Slider de SwiftUI restait bleu sur Mac).
+        NativeVolumeSlider(value: model.isMuted ? 0 : model.volume) { value, editing in
+            model.adjustingVolume = editing
+            model.volume = value
+            model.controller?.setVolume(value)
+            if !editing { model.scheduleHide() }
         }
         .frame(height: 34)
-        .animation(.snappy(duration: 0.15), value: model.adjustingVolume)
         .accessibilityElement()
         .accessibilityLabel("Volume")
         .accessibilityValue(Int(model.volume * 100).formatted() + " %")
@@ -585,6 +565,44 @@ struct VideoMiniPlayer: View {
         .padding(.horizontal, 12)
         .contentShape(.rect)
         .onTapGesture { now.controller?.restoreFromMiniPlayer() }
+    }
+}
+#endif
+
+
+#if !os(tvOS)
+/// `UISlider`, blanc, avec le bouton du système.
+struct NativeVolumeSlider: UIViewRepresentable {
+    let value: Float
+    let changed: (Float, Bool) -> Void
+
+    func makeUIView(context: Context) -> UISlider {
+        let slider = UISlider()
+        #if targetEnvironment(macCatalyst)
+        // Sur Mac, choisir la couleur des pistes lève une exception (le lecteur plantait) : seule la
+        // teinte est permise, et le Mac la remplace par sa couleur d'accent.
+        slider.tintColor = .white
+        #else
+        slider.minimumTrackTintColor = .white
+        slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.25)
+        #endif
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.moved(_:)), for: .valueChanged)
+        slider.addTarget(context.coordinator, action: #selector(Coordinator.ended(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        return slider
+    }
+
+    func updateUIView(_ slider: UISlider, context: Context) {
+        context.coordinator.changed = changed
+        if !slider.isTracking { slider.value = value }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(changed: changed) }
+
+    final class Coordinator: NSObject {
+        var changed: (Float, Bool) -> Void
+        init(changed: @escaping (Float, Bool) -> Void) { self.changed = changed }
+        @objc func moved(_ slider: UISlider) { changed(slider.value, true) }
+        @objc func ended(_ slider: UISlider) { changed(slider.value, false) }
     }
 }
 #endif
