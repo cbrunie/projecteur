@@ -19,6 +19,7 @@ final class PlayerModel {
     var adjustingVolume = false
     var rate: Float = 1
     var showsSkipIntro = false
+    var showsNextEpisode = false
     var canPictureInPicture = false
     var controlsVisible = true
     /// Pendant qu'on glisse sur la barre : la position visée, pas encore envoyée au lecteur.
@@ -48,7 +49,7 @@ final class PlayerModel {
         isBuffering = true
     }
 
-    func update(elapsed: Double, duration: Double, status: AVPlayer.TimeControlStatus, inIntro: Bool) {
+    func update(elapsed: Double, duration: Double, status: AVPlayer.TimeControlStatus, inIntro: Bool, inCredits: Bool) {
         if scrubbing == nil { self.elapsed = elapsed }
         // Les boutons latéraux changent aussi le volume : la barre les suit.
         if !adjustingVolume { volume = AVAudioSession.sharedInstance().outputVolume }
@@ -56,6 +57,7 @@ final class PlayerModel {
         isPlaying = status != .paused
         isBuffering = status == .waitingToPlayAtSpecifiedRate
         showsSkipIntro = inIntro
+        showsNextEpisode = inCredits && !inIntro
     }
 
     func streams(audio: [MediaStream], audioIndex: Int?, subtitles: [MediaStream], subtitleIndex: Int, online: Bool, quality: Int?) {
@@ -116,8 +118,10 @@ struct PlayerControls: View {
                 ProgressView().controlSize(.large).tint(.white)
             }
 
-            if model.showsSkipIntro {
-                Button("Passer l'intro", systemImage: "forward.end.fill") { model.controller?.skipIntro() }
+            if model.showsSkipIntro || model.showsNextEpisode {
+                Button(model.showsSkipIntro ? "Passer l'intro" : "Épisode suivant", systemImage: "forward.end.fill") {
+                    if model.showsSkipIntro { model.controller?.skipIntro() } else { model.controller?.finished() }
+                }
                     .buttonStyle(.glass)
                     .glassLabel()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)

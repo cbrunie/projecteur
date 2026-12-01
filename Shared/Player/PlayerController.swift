@@ -31,6 +31,8 @@ final class PlayerController: PlayerBase {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var intro: ClosedRange<Double>?
+    /// Le générique de fin : « Épisode suivant » s'y propose (sans segment, les 30 dernières secondes).
+    private var outro: ClosedRange<Double>?
     private var lastReport = Date.distantPast
     private var loading: Task<Void, Never>?
     private var inPictureInPicture = false
@@ -207,7 +209,7 @@ final class PlayerController: PlayerBase {
             await report("", at: seconds)
             observe()
             menus(playSession == nil ? nil : source, subtitle: shownSubtitle)
-            intro = await jellyfin.intro(item.id)
+            (intro, outro) = await jellyfin.segments(item.id)
             await addArtwork(to: playerItem)
         } catch {
         }
@@ -299,16 +301,31 @@ final class PlayerController: PlayerBase {
         }
     }
 
+    /// Pendant le générique d'un épisode qui a une suite : « Épisode suivant ».
+    private func inCredits(_ seconds: Double) -> Bool {
+        guard item.type == "Episode", item.seriesId != nil, item.runtime > 0 else { return false }
+        if let outro { return outro.contains(seconds) || seconds >= outro.upperBound }
+        return seconds >= item.runtime - 30
+    }
+
     private func tick(_ seconds: Double) {
         let inIntro = intro?.contains(seconds) == true
+        let inCredits = inCredits(seconds)
         #if os(tvOS)
-        if inIntro == contextualActions.isEmpty {
-            contextualActions = inIntro ? [UIAction(title: "Passer l'intro") { [weak self] _ in self?.skipIntro() }] : []
+        // Le bouton en bas à droite du lecteur de l'Apple TV, comme l'app TV.
+        let wanted = inIntro ? "intro" : inCredits ? "next" : nil
+        if wanted != shownAction {
+            shownAction = wanted
+            contextualActions = switch wanted {
+            case "intro": [UIAction(title: "Passer l'intro") { [weak self] _ in self?.skipIntro() }]
+            case "next": [UIAction(title: "Épisode suivant") { [weak self] _ in self?.finished() }]
+            default: []
+            }
         }
         #else
         let duration = player?.currentItem?.duration.seconds ?? 0
         model.update(elapsed: seconds, duration: duration.isFinite && duration > 0 ? duration : item.runtime,
-                     status: player?.timeControlStatus ?? .paused, inIntro: inIntro)
+                     status: player?.timeControlStatus ?? .paused, inIntro: inIntro, inCredits: inCredits)
         NowPlaying.shared.isPlaying = player?.timeControlStatus != .paused
         #endif
         if Date().timeIntervalSince(lastReport) > 10 {
@@ -322,8 +339,12 @@ final class PlayerController: PlayerBase {
         player?.seek(to: CMTime(seconds: end, preferredTimescale: 600))
     }
 
-    /// Fin d'un épisode : le suivant démarre dans le même lecteur.
-    private func finished() {
+    #if os(tvOS)
+    private var shownAction: String?
+    #endif
+
+    /// Fin d'un épisode (ou « Épisode suivant ») : le suivant démarre dans le même lecteur.
+    func finished() {
         guard item.type == "Episode", let series = item.seriesId else { return end() }
         let current = item.id
         Task {
@@ -421,6 +442,7 @@ final class PlayerController: PlayerBase {
         timeObserver = nil
         endObserver = nil
         intro = nil
+        outro = nil
         guard session != nil else { return }
         await report("/Stopped", at: player?.currentTime().seconds ?? 0)
         session = nil

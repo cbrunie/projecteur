@@ -110,6 +110,7 @@ final class Session {
     func login(username: String, password: String) async throws {
         let url = try serverURL()
         add(url, try await Jellyfin(server: url).authenticate(username: username, password: password))
+        await seerrFromServer()
         // Les mêmes identifiants pour Seerr, s'il est renseigné : une seule saisie pour les deux.
         if let current, seerrURL != nil { try? await connectSeerr(current, password: password) }
     }
@@ -124,6 +125,15 @@ final class Session {
             try await Task.sleep(for: .seconds(2))
         }
         add(url, try await client.quickConnectAuthenticate(start.secret))
+        await seerrFromServer()
+    }
+
+    /// Sans adresse Seerr saisie, celle que le serveur annonce (plugin JellyTV). Jamais imposée : une
+    /// adresse déjà réglée est gardée, et on peut toujours la changer dans Réglages › Serveurs.
+    private func seerrFromServer() async {
+        guard seerrURL == nil, let found = await jellyfin?.seerrFromServer() else { return }
+        seerrServer = found
+        restoreSeerr()
     }
 
     private func add(_ url: URL, _ auth: AuthResult) {

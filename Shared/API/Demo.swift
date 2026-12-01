@@ -160,8 +160,11 @@ nonisolated final class DemoServer: URLProtocol {
         case ("GET", "Shows", _, "Episodes"):
             let start = query["startItemId"]
             return list(Array(Demo.episodes.drop { start != nil && $0.id != start }))
-        case ("GET", "MediaSegments", _, ""):
-            return json(["Items": []])
+        case ("GET", "MediaSegments", let id, ""):
+            // Les épisodes de démo ont une intro (5–20 s) et un générique (dès 40 s), comme Intro Skipper.
+            guard Demo.episodes.contains(where: { $0.id == id }) else { return json(["Items": []]) }
+            return json(["Items": [["Type": "Intro", "StartTicks": 50_000_000, "EndTicks": 200_000_000],
+                                   ["Type": "Outro", "StartTicks": 400_000_000, "EndTicks": 600_000_000]]])
         case (_, "UserPlayedItems", let id, ""):
             return encode(update(id, cascade: true) { $0.played = method == "POST"; $0.playbackPositionTicks = 0 })
         case ("POST", "UserItems", let id, "UserData"):
