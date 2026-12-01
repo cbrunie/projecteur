@@ -214,9 +214,9 @@ final class PlayerController: PlayerBase {
             trickplay = await jellyfin.trickplay(item.id)
             tiles = [:]
             #if DEBUG
-            // `-debugScrub 900` : on « glisse » sur la barre jusqu'à 15 min, pour voir l'aperçu.
+            // `-debugScrub 900` : la souris survole la barre à 15 min, pour voir l'aperçu.
             let target = UserDefaults.standard.double(forKey: "debugScrub")
-            if target > 0 { model.controlsVisible = true; model.scrubbing = target; preview(at: target) }
+            if target > 0 { model.controlsVisible = true; model.hovering = target; preview(at: target) }
             #endif
             #endif
             await addArtwork(to: playerItem)
@@ -373,7 +373,7 @@ final class PlayerController: PlayerBase {
             loadingTiles.remove(tile)
             guard let sheet, id == item.id else { return }
             tiles[tile] = sheet
-            if let position = model.scrubbing { preview(at: position) }
+            if let position = model.scrubbing ?? model.hovering { preview(at: position) }
         }
     }
     #endif

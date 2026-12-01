@@ -24,6 +24,8 @@ final class PlayerModel {
     var controlsVisible = true
     /// Pendant qu'on glisse sur la barre : la position visée, pas encore envoyée au lecteur.
     var scrubbing: Double?
+    /// Sous la souris, sans clic (Mac, iPad avec un pointeur) : l'aperçu de cet endroit.
+    var hovering: Double?
     /// La vignette de la position visée, au-dessus de la barre (planches trickplay de Jellyfin).
     var preview: UIImage?
     var audioTracks: [MediaStream] = []
@@ -77,7 +79,7 @@ final class PlayerModel {
         hiding?.cancel()
         hiding = Task {
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, isPlaying, scrubbing == nil else { return }
+            guard !Task.isCancelled, isPlaying, scrubbing == nil, hovering == nil else { return }
             withAnimation(.easeOut(duration: 0.3)) { controlsVisible = false }
         }
     }
@@ -134,8 +136,9 @@ struct PlayerControls: View {
                     .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.bottom, model.controlsVisible ? 150 : 40)
-                    .padding(.trailing, 24)
+                    // Juste au-dessus du titre et des menus quand les commandes sont là.
+                    .padding(.bottom, model.controlsVisible ? (Self.mac ? 132 : 120) : 40)
+                    .padding(.trailing, Self.mac ? 20 : 24)
             }
         }
         .foregroundStyle(.white)
@@ -144,36 +147,37 @@ struct PlayerControls: View {
 
     private var controls: some View {
         VStack(spacing: 0) {
+            // En haut, comme l'app TV d'Apple sur Mac : une pastille à gauche (fermer, PiP, AirPlay), le
+            // volume à droite, haut-parleur au bout.
             HStack(spacing: 12) {
-                circle("xmark", "Fermer") { model.controller?.closePlayer() }
-                // Un seul bouton est rond ; plusieurs se partagent une pastille.
-                if model.canPictureInPicture {
-                    HStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Button { model.controller?.closePlayer() } label: {
+                        Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 40, height: 40)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Fermer")
+                    if model.canPictureInPicture {
                         Button { model.controller?.togglePictureInPicture() } label: {
-                            Image(systemName: "pip.enter").frame(width: 44, height: 44)
+                            Image(systemName: "pip.enter").frame(width: 40, height: 40)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Image dans l'image")
-                        AirPlayButton()
                     }
-                    .font(.title3)
-                    .padding(.horizontal, 4)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                } else {
-                    AirPlayButton()
-                        .glassEffect(.regular.interactive(), in: .circle)
+                    AirPlayButton().frame(width: 40, height: 40)
                 }
+                .padding(.horizontal, 6)
+                .glassEffect(.regular.interactive(), in: .capsule)
                 Spacer()
-                // Le volume de l'appareil, comme le lecteur natif ; le haut-parleur coupe et remet le son.
-                HStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    VolumeBar(model: model).frame(width: 110).padding(.leading, 16)
                     Button { model.controller?.toggleMute() } label: {
                         Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                             .font(.body.weight(.semibold))
-                            .frame(width: 44, height: 44)
+                            .frame(width: 40, height: 40)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(model.isMuted ? "Remettre le son" : "Couper le son")
-                    VolumeBar(model: model).frame(width: 110).padding(.trailing, 16)
+                    .padding(.trailing, 6)
                 }
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
@@ -200,13 +204,15 @@ struct PlayerControls: View {
 
             Spacer()
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .bottom, spacing: 16) {
+            // En bas, comme JellyTV : le titre et les menus sur une ligne, puis la barre entre l'écoulé et
+            // la durée, et l'heure de fin dessous.
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
                         if let subtitle = model.subtitle {
                             Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                         }
-                        Text(model.title).font(.headline).lineLimit(1)
+                        Text(model.title).font(.title3.weight(.bold)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     menus
@@ -298,19 +304,17 @@ struct PlayerControls: View {
         }
     }
 
-    /// La barre du lecteur natif : sans curseur, elle s'épaissit sous le doigt. Le temps restant à droite.
+    /// L'écoulé, la barre, la durée ; l'heure de fin sous la durée.
     private var scrubber: some View {
-        VStack(spacing: 2) {
-            Scrubber(model: model)
-            // Une seule ligne serrée sous la barre : l'écoulé à gauche, l'heure de fin et le restant à droite.
-            HStack {
-                Text(time(model.scrubbing ?? model.elapsed))
-                Spacer()
-                Text("Se termine à \(model.endTime.formatted(date: .omitted, time: .shortened))")
-                    .foregroundStyle(.white.opacity(0.6))
-                Text("-" + time(max(0, model.duration - (model.scrubbing ?? model.elapsed))))
+        VStack(alignment: .trailing, spacing: 4) {
+            HStack(spacing: 14) {
+                Text(time(model.scrubbing ?? model.elapsed)).frame(minWidth: 52, alignment: .leading)
+                Scrubber(model: model)
+                Text(time(model.duration)).frame(minWidth: 52, alignment: .trailing)
             }
-            .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.white.opacity(0.85))
+            .font(.caption.weight(.semibold)).monospacedDigit()
+            Text("Se termine à \(model.endTime.formatted(date: .omitted, time: .shortened))")
+                .font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.65))
         }
     }
 
@@ -337,6 +341,7 @@ struct PlayerControls: View {
 struct Scrubber: View {
     @Bindable var model: PlayerModel
     @State private var dragging = false
+    @State private var width: CGFloat = 0
 
     var body: some View {
         GeometryReader { geometry in
@@ -348,18 +353,23 @@ struct Scrubber: View {
             }
             .frame(height: dragging ? 12 : 6)
             .frame(maxHeight: .infinity)
-            // L'aperçu au-dessus de la tête de lecture, sans sortir de l'écran.
+            // L'aperçu au-dessus de l'endroit visé (au doigt ou sous la souris), sans sortir de l'écran.
             .overlay(alignment: .bottomLeading) {
-                if let preview = model.preview {
+                if let preview = model.preview, let target = model.scrubbing ?? model.hovering, model.duration > 0 {
                     let width = min(240, geometry.size.width)
                     let height = width * preview.size.height / max(preview.size.width, 1)
-                    Image(uiImage: preview).resizable()
-                        .frame(width: width, height: height)
-                        .clipShape(.rect(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.6), lineWidth: 1))
-                        .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
-                        .offset(x: min(max(geometry.size.width * progress - width / 2, 0), geometry.size.width - width), y: -24)
-                        .allowsHitTesting(false)
+                    VStack(spacing: 6) {
+                        Image(uiImage: preview).resizable()
+                            .frame(width: width, height: height)
+                            .clipShape(.rect(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.6), lineWidth: 1))
+                        Text(Duration.seconds(target).formatted(.time(pattern: target >= 3600 ? .hourMinuteSecond : .minuteSecond)))
+                            .font(.caption.weight(.semibold)).monospacedDigit()
+                    }
+                    .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
+                    .offset(x: min(max(geometry.size.width * min(target / model.duration, 1) - width / 2, 0), geometry.size.width - width),
+                            y: -20)
+                    .allowsHitTesting(false)
                 }
             }
             .contentShape(.rect)
@@ -379,6 +389,20 @@ struct Scrubber: View {
                 })
         }
         .frame(height: 16)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let point):
+                guard model.scrubbing == nil, width > 0, model.duration > 0 else { return }
+                let target = min(max(point.x / width, 0), 1) * model.duration
+                model.hovering = target
+                model.controller?.preview(at: target)
+            case .ended:
+                model.hovering = nil
+                if model.scrubbing == nil { model.preview = nil }
+                model.scheduleHide()
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .animation(.snappy(duration: 0.2), value: dragging)
         .accessibilityElement()
         .accessibilityLabel("Position")
