@@ -173,9 +173,8 @@ struct PlayerControls: View {
                 .padding(.horizontal, 4)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 Spacer()
-                // Comme l'app TV d'Apple : le curseur, puis le haut-parleur au bout.
-                HStack(spacing: 8) {
-                    VolumeBar(model: model).frame(width: 120).padding(.leading, 14)
+                // Le haut-parleur, puis la barre de volume.
+                HStack(spacing: 6) {
                     Button { model.controller?.toggleMute() } label: {
                         Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.3.fill")
                             .font(Self.icon)
@@ -183,7 +182,8 @@ struct PlayerControls: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(model.isMuted ? "Remettre le son" : "Couper le son")
-                    .padding(.trailing, 4)
+                    .padding(.leading, 4)
+                    VolumeBar(model: model).frame(width: 120).padding(.trailing, 14)
                 }
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
@@ -239,8 +239,8 @@ struct PlayerControls: View {
     }
 
     /// Une seule taille d'icône dans les pastilles, en haut comme en bas, comme l'app TV d'Apple.
-    static let icon = Font.system(size: 17, weight: .semibold)
-    static let iconBox: CGFloat = 38
+    static let icon = Font.system(size: 14, weight: .semibold)
+    static let iconBox: CGFloat = 34
 
     #if targetEnvironment(macCatalyst)
     private static let mac = true
@@ -451,18 +451,35 @@ struct VolumeBar: View {
     @Bindable var model: PlayerModel
 
     var body: some View {
-        // Le curseur du système, au bouton de verre liquide, comme l'app TV d'Apple.
-        Slider(value: Binding(get: { Double(model.isMuted ? 0 : model.volume) }, set: { value in
-            model.volume = Float(value)
-            model.controller?.setVolume(model.volume)
-        }), in: 0 ... 1) { editing in
-            model.adjustingVolume = editing
-            if !editing { model.scheduleHide() }
+        // Une barre blanche et un bouton de verre liquide, comme l'app TV d'Apple. Pas le curseur du
+        // système : sur Mac il prend la couleur d'accent (bleu) quoi qu'on lui demande.
+        GeometryReader { geometry in
+            let level = CGFloat(model.isMuted ? 0 : model.volume)
+            let knob: CGFloat = 18
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.25)).frame(height: 4)
+                Capsule().fill(.white).frame(width: max(level * geometry.size.width, 0), height: 4)
+                Circle().fill(.white.opacity(0.9))
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .frame(width: knob, height: knob)
+                    .scaleEffect(model.adjustingVolume ? 1.2 : 1)
+                    .offset(x: min(max(level * geometry.size.width - knob / 2, 0), geometry.size.width - knob))
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    model.adjustingVolume = true
+                    model.volume = Float(min(max(drag.location.x / geometry.size.width, 0), 1))
+                    model.controller?.setVolume(model.volume)
+                }
+                .onEnded { _ in
+                    model.adjustingVolume = false
+                    model.scheduleHide()
+                })
         }
-        // Sur Mac, le curseur prend la couleur d'accent du système, pas la teinte : blanc des deux façons.
-        .tint(.white)
-        .accentColor(.white)
-        .controlSize(.small)
+        .frame(height: 34)
+        .animation(.snappy(duration: 0.15), value: model.adjustingVolume)
         .accessibilityElement()
         .accessibilityLabel("Volume")
         .accessibilityValue(Int(model.volume * 100).formatted() + " %")
