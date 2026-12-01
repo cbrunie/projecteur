@@ -485,32 +485,38 @@ final class SkipButton: UIButton {
 
     init() {
         super.init(frame: .zero)
-        var configuration = UIButton.Configuration.plain()
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 44, bottom: 0, trailing: 44)
+        // Un rectangle aux coins à peine arrondis : le style par défaut de tvOS en ferait une pilule.
+        var configuration = UIButton.Configuration.filled()
+        configuration.cornerStyle = .fixed
+        configuration.background.cornerRadius = 14
+        configuration.baseBackgroundColor = Self.resting
+        configuration.baseForegroundColor = Self.ink
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 40)
         self.configuration = configuration
-        backgroundColor = .white
-        layer.cornerRadius = 18
-        layer.cornerCurve = .continuous
         layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.35
-        layer.shadowRadius = 16
-        layer.shadowOffset = CGSize(width: 0, height: 8)
+        layer.shadowOpacity = 0.3
+        layer.shadowRadius = 14
+        layer.shadowOffset = CGSize(width: 0, height: 6)
         translatesAutoresizingMaskIntoConstraints = false
         addAction(UIAction { [weak self] _ in self?.run() }, for: .primaryActionTriggered)
     }
+
+    /// Sans focus, un blanc légèrement grisé ; au focus, blanc pur. Le texte presque noir.
+    private static let resting = UIColor(white: 0.9, alpha: 0.92)
+    private static let ink = UIColor(red: 0.11, green: 0.12, blue: 0.16, alpha: 1)
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     func show(_ title: String, in controller: UIViewController, run: @escaping () -> Void) {
         self.run = run
-        setAttributedTitle(NSAttributedString(string: title, attributes: [
-            .font: UIFont.systemFont(ofSize: 30, weight: .semibold), .foregroundColor: UIColor.black,
-        ]), for: .normal)
+        configuration?.attributedTitle = AttributedString(title, attributes: AttributeContainer([
+            .font: UIFont.systemFont(ofSize: 30, weight: .semibold), .foregroundColor: Self.ink,
+        ]))
         guard superview == nil else { return }
         controller.view.addSubview(self)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 76),
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 300),
+            heightAnchor.constraint(equalToConstant: 80),
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 290),
             trailingAnchor.constraint(equalTo: controller.view.trailingAnchor, constant: -150),
             bottomAnchor.constraint(equalTo: controller.view.bottomAnchor, constant: -190),
         ])
@@ -525,8 +531,8 @@ final class SkipButton: UIButton {
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         coordinator.addCoordinatedAnimations {
-            self.transform = self.isFocused ? CGAffineTransform(scaleX: 1.08, y: 1.08) : .identity
-            self.backgroundColor = self.isFocused ? .white : UIColor.white.withAlphaComponent(0.75)
+            self.transform = self.isFocused ? CGAffineTransform(scaleX: 1.06, y: 1.06) : .identity
+            self.configuration?.baseBackgroundColor = self.isFocused ? .white : Self.resting
         }
     }
 }

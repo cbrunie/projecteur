@@ -125,10 +125,10 @@ struct PlayerControls: View {
                     // Le même que sur Apple TV : un rectangle arrondi blanc, le texte noir.
                     .labelStyle(.titleOnly)
                     .font(.headline)
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 28)
+                    .foregroundStyle(Color(red: 0.11, green: 0.12, blue: 0.16))
+                    .padding(.horizontal, 26)
                     .frame(height: 48)
-                    .background(.white, in: .rect(cornerRadius: 12))
+                    .background(Color(white: 0.95), in: .rect(cornerRadius: 9))
                     .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
