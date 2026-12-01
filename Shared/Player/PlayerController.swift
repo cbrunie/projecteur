@@ -630,6 +630,9 @@ extension PlayerController {
 
     func setVolume(_ volume: Float) {
         if player?.isMuted == true { toggleMute() }
+        #if targetEnvironment(macCatalyst)
+        if SystemVolume.setMac(volume) { return }
+        #endif
         systemVolume.subviews.compactMap { $0 as? UISlider }.first?.value = volume
     }
 

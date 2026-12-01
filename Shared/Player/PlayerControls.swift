@@ -15,7 +15,7 @@ final class PlayerModel {
     var isBuffering = true
     var isMuted = false
     /// Le volume de l'appareil (0 à 1) ; `adjustingVolume` pendant qu'on le glisse, pour ne pas être contredit.
-    var volume: Float = AVAudioSession.sharedInstance().outputVolume
+    var volume: Float = SystemVolume.current
     var adjustingVolume = false
     var rate: Float = 1
     var showsSkipIntro = false
@@ -56,7 +56,7 @@ final class PlayerModel {
     func update(elapsed: Double, duration: Double, status: AVPlayer.TimeControlStatus, inIntro: Bool, inCredits: Bool) {
         if scrubbing == nil { self.elapsed = elapsed }
         // Les boutons latéraux changent aussi le volume : la barre les suit.
-        if !adjustingVolume { volume = AVAudioSession.sharedInstance().outputVolume }
+        if !adjustingVolume { volume = SystemVolume.current }
         self.duration = duration
         isPlaying = status != .paused
         isBuffering = status == .waitingToPlayAtSpecifiedRate
@@ -177,7 +177,7 @@ struct PlayerControls: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
                 Spacer()
                 // Le haut-parleur ; la barre de volume sort de sa bulle au survol (Mac), toujours là au doigt.
-                let showsVolume = !Self.mac || volumeOpen || model.adjustingVolume
+                let showsVolume = !Self.mac || volumeOpen || model.adjustingVolume || Self.debugAwake
                 HStack(spacing: 6) {
                     Button { model.controller?.toggleMute() } label: {
                         Image(systemName: model.isMuted ? "speaker.slash.fill" : "speaker.wave.3.fill")
@@ -251,6 +251,13 @@ struct PlayerControls: View {
         // En paysage le bas descend dans la zone sûre ; en portrait, les coins arrondis le rogneraient.
         .padding(.bottom, Self.mac ? 16 : portrait ? 4 : -6)
     }
+
+    #if DEBUG
+    /// `-debugAwake YES` : tout reste affiché, barre de volume comprise, pour les captures.
+    private static let debugAwake = UserDefaults.standard.bool(forKey: "debugAwake")
+    #else
+    private static let debugAwake = false
+    #endif
 
     /// Une seule taille d'icône dans les pastilles, en haut comme en bas, comme l'app TV d'Apple.
     static let icon = Font.system(size: 14, weight: .semibold)
