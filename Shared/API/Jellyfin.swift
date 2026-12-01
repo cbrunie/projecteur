@@ -263,6 +263,19 @@ nonisolated struct Jellyfin {
         return answer?.baseUrl.flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    /// Les planches de vignettes (« trickplay ») qu'a générées le serveur pour l'aperçu au défilement :
+    /// la plus petite largeur, la seule que l'on affiche.
+    func trickplay(_ id: String) async -> Trickplay? {
+        struct Answer: Decodable { let trickplay: [String: [String: Trickplay]]? }
+        let answer: Answer? = try? await get("Items/\(id)", ["userId": userId, "fields": "Trickplay"])
+        return answer?.trickplay?.values.first?.values.min { $0.width < $1.width }
+    }
+
+    /// Une planche de vignettes : `tilesWide × tilesHigh` images, l'une après l'autre toutes les `interval` ms.
+    func trickplayTile(_ id: String, width: Int, index: Int) async -> UIImage? {
+        (try? await data("GET", "Videos/\(id)/Trickplay/\(width)/\(index).jpg")).flatMap(UIImage.init(data:))
+    }
+
     /// L'intro et le générique de fin d'un épisode, calculés par le plugin Intro Skipper : Jellyfin
     /// seul n'en connaît aucun.
     func segments(_ id: String) async -> (intro: ClosedRange<Double>?, outro: ClosedRange<Double>?) {
@@ -313,6 +326,15 @@ nonisolated struct User: Decodable { let id: String; let name: String }
 nonisolated struct QuickConnect: Decodable { let secret: String; let code: String; let authenticated: Bool }
 nonisolated struct Items: Decodable { let items: [Item] }
 nonisolated struct Segments: Decodable { let items: [Segment] }
+nonisolated struct Trickplay: Decodable, Sendable {
+    let width: Int
+    let height: Int
+    let tileWidth: Int
+    let tileHeight: Int
+    let thumbnailCount: Int
+    /// En millisecondes.
+    let interval: Int
+}
 nonisolated struct Segment: Decodable { let type: String?; let startTicks: Int64; let endTicks: Int64 }
 nonisolated struct PlaybackInfo: Decodable { let mediaSources: [MediaSource]; let playSessionId: String? }
 

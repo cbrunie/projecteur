@@ -67,6 +67,11 @@ struct RootView: View {
                     if let id = UserDefaults.standard.string(forKey: "debugOpenItem"), let item = try? await jellyfin.item(id) {
                         tab = "home"
                         homePath.append(item)
+                        // `-debugPlay YES` : et la lecture tout de suite.
+                        if UserDefaults.standard.bool(forKey: "debugPlay") {
+                            try? await Task.sleep(for: .seconds(2))
+                            PlayerController.play(item, with: jellyfin, fromStart: true)
+                        }
                     }
                     // `-debugOpenPerson YES` : le premier acteur du dernier film ajouté.
                     if UserDefaults.standard.bool(forKey: "debugOpenPerson"),

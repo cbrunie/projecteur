@@ -24,6 +24,8 @@ final class PlayerModel {
     var controlsVisible = true
     /// Pendant qu'on glisse sur la barre : la position visée, pas encore envoyée au lecteur.
     var scrubbing: Double?
+    /// La vignette de la position visée, au-dessus de la barre (planches trickplay de Jellyfin).
+    var preview: UIImage?
     var audioTracks: [MediaStream] = []
     var audioIndex: Int?
     var subtitleTracks: [MediaStream] = []
@@ -213,11 +215,18 @@ struct PlayerControls: View {
             }
         }
         // Collées aux bords de la zone sûre, comme le natif : nos marges en plus les resserraient au centre.
-        .padding(.horizontal, portrait ? 12 : 4)
+        // Sur Mac, la fenêtre n'a pas de zone sûre : de vraies marges, sinon tout touche ses bords.
+        .padding(.horizontal, Self.mac ? 20 : portrait ? 12 : 4)
         .padding(.top, 14)
         // En paysage le bas descend dans la zone sûre ; en portrait, les coins arrondis le rogneraient.
-        .padding(.bottom, portrait ? 4 : -6)
+        .padding(.bottom, Self.mac ? 16 : portrait ? 4 : -6)
     }
+
+    #if targetEnvironment(macCatalyst)
+    private static let mac = true
+    #else
+    private static let mac = false
+    #endif
 
     /// Vitesse, plus la langue, les sous-titres et la qualité quand il y a le choix.
     private var menuCount: Int {
@@ -339,16 +348,33 @@ struct Scrubber: View {
             }
             .frame(height: dragging ? 12 : 6)
             .frame(maxHeight: .infinity)
+            // L'aperçu au-dessus de la tête de lecture, sans sortir de l'écran.
+            .overlay(alignment: .bottomLeading) {
+                if let preview = model.preview {
+                    let width = min(240, geometry.size.width)
+                    let height = width * preview.size.height / max(preview.size.width, 1)
+                    Image(uiImage: preview).resizable()
+                        .frame(width: width, height: height)
+                        .clipShape(.rect(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.6), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
+                        .offset(x: min(max(geometry.size.width * progress - width / 2, 0), geometry.size.width - width), y: -24)
+                        .allowsHitTesting(false)
+                }
+            }
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { drag in
                     dragging = true
-                    model.scrubbing = min(max(drag.location.x / geometry.size.width, 0), 1) * model.duration
+                    let target = min(max(drag.location.x / geometry.size.width, 0), 1) * model.duration
+                    model.scrubbing = target
+                    model.controller?.preview(at: target)
                 }
                 .onEnded { _ in
                     dragging = false
                     if let target = model.scrubbing { model.controller?.seek(to: target) }
                     model.scrubbing = nil
+                    model.preview = nil
                     model.scheduleHide()
                 })
         }
@@ -498,3 +524,4 @@ struct VideoMiniPlayer: View {
     }
 }
 #endif
+

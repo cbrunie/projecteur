@@ -210,6 +210,15 @@ final class PlayerController: PlayerBase {
             observe()
             menus(playSession == nil ? nil : source, subtitle: shownSubtitle)
             (intro, outro) = await jellyfin.segments(item.id)
+            #if !os(tvOS)
+            trickplay = await jellyfin.trickplay(item.id)
+            tiles = [:]
+            #if DEBUG
+            // `-debugScrub 900` : on « glisse » sur la barre jusqu'à 15 min, pour voir l'aperçu.
+            let target = UserDefaults.standard.double(forKey: "debugScrub")
+            if target > 0 { model.controlsVisible = true; model.scrubbing = target; preview(at: target) }
+            #endif
+            #endif
             await addArtwork(to: playerItem)
         } catch {
         }
@@ -334,6 +343,40 @@ final class PlayerController: PlayerBase {
             Task { await report("/Progress", at: seconds) }
         }
     }
+
+    #if !os(tvOS)
+    private var trickplay: Trickplay?
+    /// Les planches déjà chargées, par numéro ; une planche couvre 100 vignettes (16 min à 10 s).
+    private var tiles: [Int: UIImage] = [:]
+    private var loadingTiles: Set<Int> = []
+
+    /// La vignette de `seconds`, découpée dans sa planche ; la planche se charge au premier besoin.
+    func preview(at seconds: Double) {
+        guard let info = trickplay, info.interval > 0 else { return }
+        let perTile = info.tileWidth * info.tileHeight
+        let index = min(Int(seconds * 1000) / info.interval, info.thumbnailCount - 1)
+        let tile = index / perTile
+        if let sheet = tiles[tile] {
+            let cell = index % perTile
+            let scale = sheet.size.width / CGFloat(info.tileWidth * info.width)
+            let rect = CGRect(x: CGFloat(cell % info.tileWidth * info.width) * scale,
+                              y: CGFloat(cell / info.tileWidth * info.height) * scale,
+                              width: CGFloat(info.width) * scale, height: CGFloat(info.height) * scale)
+            model.preview = sheet.cgImage?.cropping(to: rect.integral).map { UIImage(cgImage: $0) }
+            return
+        }
+        guard !loadingTiles.contains(tile) else { return }
+        loadingTiles.insert(tile)
+        let id = item.id
+        Task {
+            let sheet = await jellyfin.trickplayTile(id, width: info.width, index: tile)
+            loadingTiles.remove(tile)
+            guard let sheet, id == item.id else { return }
+            tiles[tile] = sheet
+            if let position = model.scrubbing { preview(at: position) }
+        }
+    }
+    #endif
 
     func skipIntro() {
         guard let end = intro?.upperBound else { return }
