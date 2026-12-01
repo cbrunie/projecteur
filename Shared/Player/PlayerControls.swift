@@ -115,7 +115,8 @@ struct PlayerControls: View {
                 .onTapGesture { model.toggleControls() }
 
             if model.controlsVisible {
-                controls.transition(.opacity)
+                // Le verre des pastilles et des boutons rendu ensemble, comme les commandes du système.
+                GlassEffectContainer { controls }.transition(.opacity)
             }
 
             if model.isBuffering, !model.controlsVisible {
@@ -195,9 +196,10 @@ struct PlayerControls: View {
                         }
                     }
                     .frame(width: 76, height: 76)
-                    .glassEffect(.regular.interactive(), in: .circle)
                 }
-                .buttonStyle(.plain)
+                // Le bouton de verre du système, comme l'app TV : reflet, survol et appui natifs.
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
                 .accessibilityLabel(model.isPlaying ? "Pause" : "Lecture")
                 circle("goforward.30", "Avancer de 30 secondes", size: 56) { model.controller?.skip(30); model.scheduleHide() }
             }
@@ -252,6 +254,7 @@ struct PlayerControls: View {
             } label: {
                 Image(systemName: "gearshape").font(.body.weight(.semibold)).frame(width: 44, height: 44)
             }
+            .menuIndicator(.hidden)
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("Réglages de lecture")
         } else {
@@ -272,6 +275,8 @@ struct PlayerControls: View {
                 }
             }
             .font(.title3)
+            // Des icônes seules, sans le chevron que le Mac ajoute aux menus.
+            .menuIndicator(.hidden)
             .padding(.horizontal, menuCount > 1 ? 4 : 0)
             // Un seul bouton est rond ; plusieurs se partagent une pastille.
             .glassEffect(.regular.interactive(), in: menuCount > 1 ? AnyShape(.capsule) : AnyShape(.circle))
@@ -323,9 +328,9 @@ struct PlayerControls: View {
             Image(systemName: symbol)
                 .font(size > 44 ? .title2 : .body.weight(.semibold))
                 .frame(width: size, height: size)
-                .glassEffect(.regular.interactive(), in: .circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
         .accessibilityLabel(label)
     }
 
