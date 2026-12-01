@@ -122,8 +122,15 @@ struct PlayerControls: View {
                 Button(model.showsSkipIntro ? "Passer l'intro" : "Épisode suivant", systemImage: "forward.end.fill") {
                     if model.showsSkipIntro { model.controller?.skipIntro() } else { model.controller?.finished() }
                 }
-                    .buttonStyle(.glass)
-                    .glassLabel()
+                    // Le même que sur Apple TV : un rectangle arrondi blanc, le texte noir.
+                    .labelStyle(.titleOnly)
+                    .font(.headline)
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 28)
+                    .frame(height: 48)
+                    .background(.white, in: .rect(cornerRadius: 12))
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                    .buttonStyle(.plain)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.bottom, model.controlsVisible ? 150 : 40)
                     .padding(.trailing, 24)

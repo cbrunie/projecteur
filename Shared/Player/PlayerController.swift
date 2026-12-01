@@ -316,11 +316,12 @@ final class PlayerController: PlayerBase {
         let wanted = inIntro ? "intro" : inCredits ? "next" : nil
         if wanted != shownAction {
             shownAction = wanted
-            contextualActions = switch wanted {
-            case "intro": [UIAction(title: "Passer l'intro") { [weak self] _ in self?.skipIntro() }]
-            case "next": [UIAction(title: "Épisode suivant") { [weak self] _ in self?.finished() }]
-            default: []
+            switch wanted {
+            case "intro": skipButton.show("Passer l'intro", in: self) { [weak self] in self?.skipIntro() }
+            case "next": skipButton.show("Épisode suivant", in: self) { [weak self] in self?.finished() }
+            default: skipButton.hide()
             }
+            setNeedsFocusUpdate()
         }
         #else
         let duration = player?.currentItem?.duration.seconds ?? 0
@@ -341,6 +342,13 @@ final class PlayerController: PlayerBase {
 
     #if os(tvOS)
     private var shownAction: String?
+    /// « Passer l'intro », « Épisode suivant » : notre bouton blanc, pas celui du système.
+    private let skipButton = SkipButton()
+
+    /// Le bouton prend le focus dès qu'il paraît : un appui suffit, comme Netflix.
+    override var preferredFocusEnvironments: [any UIFocusEnvironment] {
+        skipButton.superview != nil ? [skipButton] : super.preferredFocusEnvironments
+    }
     #endif
 
     /// Fin d'un épisode (ou « Épisode suivant ») : le suivant démarre dans le même lecteur.
@@ -468,6 +476,61 @@ final class PlayerController: PlayerBase {
 }
 
 #if os(tvOS)
+// MARK: Bouton « Passer l'intro » (Apple TV)
+
+/// Un rectangle arrondi blanc, le texte noir, en bas à droite au-dessus de la barre de lecture.
+/// Il grandit un peu au focus ; sans focus, il pâlit.
+final class SkipButton: UIButton {
+    private var run: () -> Void = {}
+
+    init() {
+        super.init(frame: .zero)
+        var configuration = UIButton.Configuration.plain()
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 44, bottom: 0, trailing: 44)
+        self.configuration = configuration
+        backgroundColor = .white
+        layer.cornerRadius = 18
+        layer.cornerCurve = .continuous
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.35
+        layer.shadowRadius = 16
+        layer.shadowOffset = CGSize(width: 0, height: 8)
+        translatesAutoresizingMaskIntoConstraints = false
+        addAction(UIAction { [weak self] _ in self?.run() }, for: .primaryActionTriggered)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ title: String, in controller: UIViewController, run: @escaping () -> Void) {
+        self.run = run
+        setAttributedTitle(NSAttributedString(string: title, attributes: [
+            .font: UIFont.systemFont(ofSize: 30, weight: .semibold), .foregroundColor: UIColor.black,
+        ]), for: .normal)
+        guard superview == nil else { return }
+        controller.view.addSubview(self)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 76),
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 300),
+            trailingAnchor.constraint(equalTo: controller.view.trailingAnchor, constant: -150),
+            bottomAnchor.constraint(equalTo: controller.view.bottomAnchor, constant: -190),
+        ])
+        alpha = 0
+        UIView.animate(withDuration: 0.25) { self.alpha = 1 }
+    }
+
+    func hide() {
+        guard superview != nil else { return }
+        UIView.animate(withDuration: 0.2) { self.alpha = 0 } completion: { _ in self.removeFromSuperview() }
+    }
+
+    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        coordinator.addCoordinatedAnimations {
+            self.transform = self.isFocused ? CGAffineTransform(scaleX: 1.08, y: 1.08) : .identity
+            self.backgroundColor = self.isFocused ? .white : UIColor.white.withAlphaComponent(0.75)
+        }
+    }
+}
+
 // MARK: Picture in Picture (Apple TV)
 
 extension PlayerController: AVPlayerViewControllerDelegate {
