@@ -30,7 +30,12 @@ final class Session {
     /// Chacun avec son client Jellyfin, à son jeton.
     var companionClients: [(account: Account, jellyfin: Jellyfin)] {
         companions.compactMap { account in
-            guard let url = URL(string: account.server), let token = Keychain.token(for: account.id) else { return nil }
+            #if DEBUG
+            let token = Keychain.token(for: account.id) ?? debugToken
+            #else
+            let token = Keychain.token(for: account.id)
+            #endif
+            guard let url = URL(string: account.server), let token else { return nil }
             return (account, Jellyfin(server: url, token: token, userId: account.userId))
         }
     }
@@ -58,6 +63,10 @@ final class Session {
             if !accounts.contains(account) { accounts.append(account) }
             debugToken = token
             use(account)
+            // `-debugCompanion Léa` : « Ensemble » avec un second compte de démo (userId demo2).
+            if let name = UserDefaults.standard.string(forKey: "debugCompanion") {
+                companions = [Account(server: server, userId: "demo2", userName: name)]
+            }
         }
         #endif
         // Avant : une seule connexion Seerr, celle du compte en cours ; elle devient la sienne.

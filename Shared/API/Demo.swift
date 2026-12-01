@@ -144,6 +144,13 @@ nonisolated final class DemoServer: URLProtocol {
         case ("GET", "Items", "", ""):
             return list(search(query))
         case ("GET", "Items", let id, ""):
+            // Le second compte de démo (`-debugCompanion`) en est ailleurs : « Reprendre où ? » s'affiche.
+            if query["userId"] == "demo2", var item = Demo.all.first(where: { $0.id == id }) {
+                var data = UserData()
+                data.playbackPositionTicks = 2_400 * 10_000_000
+                item.userData = data
+                return encode(item)
+            }
             return Demo.all.first { $0.id == id }.map { encode(withUserData($0)) } ?? notFound
         case ("GET", "Items", let id, "Similar"):
             let type = Demo.all.first { $0.id == id }?.type

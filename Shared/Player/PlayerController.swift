@@ -63,7 +63,9 @@ final class PlayerController: PlayerBase {
         Task {
             var spots = [(name: Session.shared.userName, seconds: item.resumeSeconds)]
             for (account, other) in others {
-                spots.append((account.userName, (try? await other.item(item.id))?.resumeSeconds ?? 0))
+                // Une position au-delà de la fin ne se reprend pas : comme si elle n'avait pas commencé.
+                let seconds = (try? await other.item(item.id))?.resumeSeconds ?? 0
+                spots.append((account.userName, item.runtime > 0 && seconds >= item.runtime - 10 ? 0 : seconds))
             }
             let distinct = Dictionary(grouping: spots) { Int($0.seconds / 60) }
             guard distinct.count > 1 else { return present(at: item.resumeSeconds) }
@@ -192,7 +194,11 @@ final class PlayerController: PlayerBase {
             // ponytail: un sondage ; l'AsyncPublisher KVO de Combine ne rendait jamais la main ici.
             while playerItem.status == .unknown { try await Task.sleep(for: .milliseconds(100)) }
             if let error = playerItem.error { throw error }
-            if seconds > 0 { await player?.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
+            // Une reprise au-delà de la fin (une position venue d'un autre compte, d'une autre version)
+            // finissait la lecture aussitôt : le lecteur se fermait sans rien jouer. On repart du début.
+            let runtime = item.runtime
+            let start = runtime > 0 && seconds >= runtime - 10 ? 0 : seconds
+            if start > 0 { await player?.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
             let shownSubtitle = subtitle ?? source.defaultSubtitleStreamIndex ?? -1
             await selectSubtitle(shownSubtitle, in: playerItem)
             guard !Task.isCancelled else { return }
